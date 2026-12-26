@@ -4,8 +4,7 @@ Bluetooth access for [`@hyperlapse122/plaud-protocol`](https://github.com/hyperl
 
 It contains a native module for Android (Java) and iOS (Objective-C), and the TypeScript code that uses it. `createLynxRadio` finds devices. `LynxBleCentral` connects to a known one.
 
-> [!WARNING]
-> The iOS module was never built or run. The Android module was built, and it ran in an emulator without a real Note Pro.
+See the [physical verification results](../../docs/verification-results.md) for the Android and iOS runs with a Note Pro and the remaining gaps.
 
 ## Install
 

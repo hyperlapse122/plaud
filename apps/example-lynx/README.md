@@ -11,8 +11,7 @@ It has the functions of the [React Native example](../example-react-native#readm
 | `android`  | Host app in Java: files, encrypted values, playback, dialogs, shares |
 | `ios`      | The same host app in Objective-C                                     |
 
-> [!WARNING]
-> The iOS host was never built or run. The Android app ran in an emulator with the simulated device, not with a real Note Pro.
+See the [physical verification results](../../docs/verification-results.md) for the Android and iOS runs with a Note Pro and the remaining gaps.
 
 ## Run it
 
