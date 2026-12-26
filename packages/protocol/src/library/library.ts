@@ -1,6 +1,6 @@
 import { sha256 as hash } from "@noble/hashes/sha2.js";
 import { hexBytes, utf8Decode, utf8Encode } from "../bytes.js";
-import { checkOgg, oggDurationSeconds } from "../ogg.js";
+import { playbackOgg, oggDurationSeconds } from "../ogg.js";
 import type { Decrypt } from "./decrypt.js";
 import { type LibraryFiles, sameBytes } from "./files.js";
 
@@ -159,8 +159,7 @@ export class RecordingLibrary {
     try {
       const audio = this.decrypt(original);
       kind = "damaged";
-      checkOgg(audio);
-      return { audio };
+      return { audio: playbackOgg(audio) };
     } catch (error) {
       return { problem: { kind, message: (error as Error).message } };
     }
@@ -231,8 +230,8 @@ export class RecordingLibrary {
     if (original === null || audio === null) return false;
     try {
       const expected = this.decrypt(original);
-      checkOgg(expected);
-      return sameBytes(audio, expected);
+      const playable = playbackOgg(expected);
+      return sameBytes(audio, playable) || sameBytes(audio, expected);
     } catch {
       return false;
     }

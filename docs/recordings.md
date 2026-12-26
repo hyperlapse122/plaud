@@ -28,3 +28,5 @@ The cipher does not detect a damaged file. Check the CRC of the header and the c
 ## Audio
 
 The Ogg file has mono Opus audio in packets of 20 ms. It can have a second stream without audio, and page numbers can have gaps after a pause. The length of the recording is the last granule position of the first stream, divided by 48000.
+
+The recording library verifies the checksums of every page before extracting the first stream for new playback copies. The original remains unchanged. A previously verified full multi-stream copy can still pass byte verification. This does not guarantee that a native player supports that container. Test playback separately on the target device.

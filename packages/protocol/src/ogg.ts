@@ -138,3 +138,23 @@ export function encodeOggOpus(packets: readonly Uint8Array[], inputSampleRate = 
   }
   return concatBytes(...pages);
 }
+
+/** Android players need a single Opus stream. Preserve the original file separately. */
+export function playbackOgg(file: Uint8Array): Uint8Array {
+  checkOgg(file);
+  let first: number | undefined;
+  let length = 0;
+  for (const page of readPages(file)) {
+    first ??= page.stream;
+    if (page.stream === first) length += page.bytes.length;
+  }
+  if (length === file.length) return file;
+  const output = new Uint8Array(length);
+  let position = 0;
+  for (const page of readPages(file)) {
+    if (page.stream !== first) continue;
+    output.set(page.bytes, position);
+    position += page.bytes.length;
+  }
+  return output;
+}

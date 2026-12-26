@@ -13,7 +13,7 @@ import {
   syncRecordings,
   type RecordingSource,
 } from "../src/library/index.js";
-import { crc16 } from "../src/index.js";
+import { crc16, playbackOgg } from "../src/index.js";
 import { nodeFiles } from "./nodeFiles.js";
 
 process.env.TZ = "Asia/Seoul";
@@ -24,10 +24,15 @@ const SECOND = FIRST + 86400;
 
 /** Ogg pages that each hold one text. */
 function ogg(...texts: string[]): Buffer {
+  return streamPages(0, texts);
+}
+
+function streamPages(serial: number, texts: string[]): Buffer {
   return Buffer.concat(
     texts.map((content, index) => {
       const page = Buffer.alloc(28 + content.length);
       page.write("OggS");
+      page.writeUInt32LE(serial, 14);
       page.writeUInt32LE(index, 18);
       page.writeUInt8(1, 26);
       page.writeUInt8(content.length, 27);
@@ -405,4 +410,18 @@ describe("delete", () => {
     expect(await chosen({ keepDays: 1 })).toEqual([]);
     expect(device.files.size).toBe(2);
   });
+});
+
+it("keeps only the audio stream in the playback copy, checking all pages first", () => {
+  const audio = ogg("OpusHead", "OpusTags", "data");
+  const extra = streamPages(2, ["metadata"]);
+  const firstPageSize = 28 + "OpusHead".length;
+  const combined = Buffer.concat([
+    audio.subarray(0, firstPageSize),
+    extra,
+    audio.subarray(firstPageSize),
+  ]);
+  expect(Buffer.from(playbackOgg(combined))).toEqual(audio);
+  combined[firstPageSize + 28] = 0;
+  expect(() => playbackOgg(combined)).toThrow(/checksum/);
 });
