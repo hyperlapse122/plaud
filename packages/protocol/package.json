@@ -1,6 +1,6 @@
 {
   "name": "@hyperlapse122/plaud-protocol",
-  "version": "0.1.0-next.0",
+  "version": "0.1.0",
   "description": "Unofficial TypeScript client for the Bluetooth protocol of the Plaud Note Pro",
   "license": "Apache-2.0",
   "repository": {
