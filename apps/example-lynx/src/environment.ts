@@ -2,12 +2,16 @@ import { createLynxRadio } from "@hyperlapse122/plaud-lynx";
 import { SimulatedNotePro } from "@hyperlapse122/plaud-protocol/simulator";
 import {
   AppModel,
+  Problem,
   SIMULATED_SECRETS,
   accountServer,
   simulatorEnvironment,
 } from "@plaud/example-core";
 import { type HostFiles, hostFiles } from "./host/files";
 import { hostSecrets } from "./host/secrets";
+
+/** Lynx answers with this status when a request does not reach the server. */
+const NOT_SENT = 499;
 
 /** Holds the time when the simulation began. */
 const SIMULATOR_KEY = "simulatorSince";
@@ -26,11 +30,11 @@ function phoneApp(): OpenApp {
   const files = hostFiles("library");
   const server = accountServer({
     responseKey: __RESPONSE_KEY__,
-    // The model recognizes a missing connection by this word.
-    fetch: (url, init) =>
-      fetch(url, init).catch((error: unknown) => {
-        throw new Error(`network request failed: ${String(error)}`);
-      }),
+    async fetch(url, init) {
+      const reply = await fetch(url, init);
+      if (reply.status === NOT_SENT) throw new Problem("offline");
+      return reply;
+    },
   });
   const model = new AppModel({
     radio: createLynxRadio(NativeModules.PlaudBle),

@@ -64,7 +64,7 @@ export function Icon({
   return (
     <svg
       accessibility-element={false}
-      content={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${DRAWINGS[name].replaceAll("COLOR", value)}</svg>`}
+      content={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${DRAWINGS[name].replace(/COLOR/g, value)}</svg>`}
       style={{ width: `${size}px`, height: `${size}px`, flexShrink: 0 }}
     />
   );

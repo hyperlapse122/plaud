@@ -1,0 +1,33 @@
+name: PlaudExampleLynx
+options:
+  deploymentTarget:
+    iOS: "13.0"
+targets:
+  PlaudExampleLynx:
+    type: application
+    platform: iOS
+    sources:
+      - path: .
+        includes: ["*.h", "*.m", "*.lproj/**"]
+      - path: ../dist/main.lynx.bundle
+        buildPhase: resources
+        type: file
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: Plaud Example Lynx
+        CFBundleLocalizations: [en, ko]
+        ITSAppUsesNonExemptEncryption: false
+        NSBluetoothAlwaysUsageDescription: The app uses Bluetooth to connect to your Plaud Note Pro.
+        UIBackgroundModes: [bluetooth-central]
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.h82.plaud.example.lynx
+        PRODUCT_NAME: PlaudExampleLynx
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO

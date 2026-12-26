@@ -1,0 +1,14 @@
+<resources>
+  <color name="background">#f2f2f6</color>
+  <color name="accent">#0b57c4</color>
+  <color name="danger">#bd2318</color>
+
+  <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/background</item>
+    <item name="android:colorAccent">@color/accent</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+    <!-- The view of the page fills the screen, and with the focus of a hardware keyboard it would all turn gray. -->
+    <item name="android:defaultFocusHighlightEnabled">false</item>
+  </style>
+</resources>

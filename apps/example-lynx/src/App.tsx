@@ -43,7 +43,7 @@ function StartFailure({ onRetry }: { onRetry(): void }) {
 function Screens() {
   const { model, routes } = useApp();
   const { stage } = useAppState();
-  const route = routes.at(-1);
+  const route = routes[routes.length - 1];
   switch (stage) {
     case "loading":
       return null;

@@ -35,7 +35,9 @@ export function TrashScreen() {
         <Section note={texts.trashNote}>
           {trashed.map((recording) => {
             const { sessionId, size } = recording;
-            const name = recording.title ?? recordingDate(sessionId, language);
+            const date = recordingDate(sessionId, language);
+            const name = recording.title ?? date;
+            const time = recordingTime(sessionId, language);
             return (
               <view className="row" key={sessionId}>
                 <view className="row-main">
@@ -43,7 +45,7 @@ export function TrashScreen() {
                     {name}
                   </Txt>
                   <Txt className="secondary">
-                    {`${recordingTime(sessionId, language)} · ${lengthText(size, recording, texts)}`}
+                    {`${recording.title === null ? "" : `${date} · `}${time} · ${lengthText(size, recording, texts)}`}
                   </Txt>
                 </view>
                 <Control
