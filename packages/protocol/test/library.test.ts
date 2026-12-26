@@ -259,19 +259,24 @@ describe("sync", () => {
     const [result] = await syncRecordings(device, library, { sessionIds: [FIRST] });
     expect(result).toMatchObject({ result: "added", audioError: expect.any(String) });
     await expect(deleteFromSource(device, library, [FIRST])).rejects.toThrow(/no verified copy/);
+    expect(await library.rename(FIRST, "Meeting")).toMatchObject({ result: "unplayable" });
     library = await RecordingLibrary.open(nodeFiles(root), decrypt);
-    expect((await library.organize()).files).toMatchObject([{ result: "done" }]);
+    expect(library.get(FIRST)).toMatchObject({ title: "Meeting", audio: null });
+    expect(await syncRecordings(device, library, { sessionIds: [FIRST] })).toMatchObject([
+      { result: "unchanged", audioError: null },
+    ]);
+    await deleteFromSource(device, library, [FIRST]);
   });
 
   it("continues past a recording that cannot be decrypted", async () => {
     device.files.set(FIRST, Buffer.from("not a recording"));
     await syncRecordings(device, library);
     expect((await library.organize("month")).files.map((file) => file.result)).toEqual([
-      "failed",
+      "unplayable",
       "done",
     ]);
     await library.trash(FIRST);
-    expect(await library.restore(FIRST)).toMatchObject({ result: "failed" });
+    expect(await library.restore(FIRST)).toMatchObject({ result: "unplayable" });
     expect(library.get(FIRST)?.state).toBe("stored");
   });
 });

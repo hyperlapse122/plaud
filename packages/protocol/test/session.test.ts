@@ -51,6 +51,19 @@ describe("a session with a Note Pro", () => {
     expect(session.isClosed).toBe(true);
   });
 
+  it("closes while an operation of the connection gets no answer", async () => {
+    const connection = new SimulatedNotePro().connect();
+    const subscribe = connection.subscribe.bind(connection);
+    connection.subscribe = async (...args) => {
+      await subscribe(...args);
+      return () => new Promise(() => undefined);
+    };
+    const disconnect = vi.spyOn(connection, "disconnect");
+    const session = await NoteProSession.open(connection, credentials);
+    await session.close();
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
   it("is rejected with another account", async () => {
     vi.useFakeTimers();
     try {
@@ -73,6 +86,28 @@ describe("a session with a Note Pro", () => {
       device.sessionIds,
     );
     expect(await session.listRecordings()).toHaveLength(17);
+  });
+
+  it("reads two lists at the same time", async () => {
+    const device = new SimulatedNotePro({ recordingSeconds: Array.from({ length: 17 }, () => 1) });
+    const connection = device.connect();
+    const subscribe = connection.subscribe.bind(connection);
+    // Over the air, every packet arrives in a turn of its own.
+    let last = Promise.resolve();
+    connection.subscribe = (service, characteristic, onValue, onError) =>
+      subscribe(
+        service,
+        characteristic,
+        (data) => {
+          last = last.then(() => new Promise((resolve) => setImmediate(resolve)));
+          last = last.then(() => onValue(data));
+        },
+        onError,
+      );
+    const session = await NoteProSession.open(connection, credentials);
+    const lists = await Promise.all([session.listRecordings(), session.listRecordings()]);
+    for (const list of lists)
+      expect(list.map((entry) => entry.sessionId)).toEqual(device.sessionIds);
   });
 
   it("ignores a repeated packet of the list", async () => {

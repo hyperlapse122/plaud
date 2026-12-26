@@ -28,7 +28,8 @@ interface Manifest {
 
 export interface FileResult {
   readonly sessionId: number;
-  readonly result: "done" | "unchanged" | "conflict" | "missing" | "failed";
+  /** `unplayable` means that the change is stored, but that the original gives no playable file. */
+  readonly result: "done" | "unchanged" | "unplayable" | "conflict" | "missing" | "failed";
   readonly path: string;
   readonly error?: string;
 }
@@ -286,7 +287,10 @@ export class RecordingLibrary {
       const original = await this.intactOriginal(sessionId);
       if (original === null) return { sessionId, result: "missing", path };
       const opened = this.openOriginal(original);
-      if ("problem" in opened) throw new Error(opened.problem.message);
+      if ("problem" in opened) {
+        await this.save({ ...recording, audio: null });
+        return { sessionId, result: "unplayable", path, error: opened.problem.message };
+      }
       if ((await this.writeAudio(opened.audio, path)) === "conflict")
         return { sessionId, result: "conflict", path };
     }

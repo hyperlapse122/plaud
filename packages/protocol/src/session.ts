@@ -33,7 +33,10 @@ export interface NoteProCredentials {
   readonly privateKeyPem: string;
 }
 
-/** The device belongs to another account. */
+/**
+ * The device belongs to another account. It refuses by not answering, so a link that breaks at that moment looks the
+ * same. Try once more before you tell the person.
+ */
 export class AccountRejectedError extends Error {
   constructor(options?: ErrorOptions) {
     super("the device did not accept this account", options);
@@ -45,6 +48,13 @@ export class DisconnectedError extends Error {
   constructor(reason = "the connection to the device closed") {
     super(reason);
     this.name = "DisconnectedError";
+  }
+}
+
+export class NoReplyError extends Error {
+  constructor(waitingFor: string, timeoutMs: number) {
+    super(`the device sent no ${waitingFor} within ${timeoutMs} ms`);
+    this.name = "NoReplyError";
   }
 }
 
@@ -118,10 +128,7 @@ class Mailbox {
         this.waiters.delete(waiter);
         reject(error as Error);
       };
-      const timer = setTimeout(
-        () => fail(new Error(`the device sent no ${waitingFor} within ${timeoutMs} ms`)),
-        timeoutMs,
-      );
+      const timer = setTimeout(() => fail(new NoReplyError(waitingFor, timeoutMs)), timeoutMs);
       const waiter: Waiter = {
         accepts,
         resolve: (packet) => {
@@ -158,6 +165,7 @@ export class NoteProSession {
   private unsubscribe: (() => Promise<void>) | null = null;
   private cipher: SessionCipher | null = null;
   private transfer: Promise<unknown> = Promise.resolve();
+  private listing: Promise<unknown> = Promise.resolve();
   private closedWith: Error | null = null;
   private info: HandshakeInfo | null = null;
 
@@ -255,8 +263,19 @@ export class NoteProSession {
     ]);
   }
 
-  /** Every finished recording. The device may split the list over several packets. */
-  async listRecordings(): Promise<RecordingEntry[]> {
+  /**
+   * Every finished recording. Lists are read one at a time. The device sends no list while a computer uses it as a
+   * disk, which ends in a `NoReplyError`.
+   */
+  listRecordings(): Promise<RecordingEntry[]> {
+    const read = (): Promise<RecordingEntry[]> => this.readList();
+    const list = this.listing.then(read, read);
+    this.listing = list;
+    return list;
+  }
+
+  /** The device may split the list over several packets, which do not say to which request they belong. */
+  private async readList(): Promise<RecordingEntry[]> {
     const command = DeviceCommands.listRecordings;
     const { sessionId: active } = await this.call(DeviceCommands.getState, []);
     if (active !== 0) throw new RecordingActiveError();
@@ -332,7 +351,8 @@ export class NoteProSession {
 
   async close(): Promise<void> {
     this.finish(new DisconnectedError());
-    await this.unsubscribe?.().catch(() => undefined);
+    // No wait: an operation that gets no answer can hold up the unsubscription, and only the disconnect ends it.
+    this.unsubscribe?.().catch(() => undefined);
     this.unsubscribe = null;
     await this.connection.disconnect().catch(() => undefined);
   }
