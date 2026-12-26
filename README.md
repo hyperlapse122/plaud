@@ -10,6 +10,8 @@ This project is unofficial. It is not affiliated with, endorsed by or supported 
 | [`@hyperlapse122/plaud-react-native`](packages/react-native) | Bluetooth and file access for React Native                                                  |
 | [`@hyperlapse122/plaud-lynx`](packages/lynx)                 | Bluetooth access for Lynx                                                                   |
 
+The example apps for [React Native](apps/example-react-native) and [Lynx](apps/example-lynx) show what the packages can do, also without a device.
+
 ## Documentation
 
 - [Bluetooth protocol](docs/protocol.md)

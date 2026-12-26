@@ -1,0 +1,12 @@
+source 'https://cdn.cocoapods.org/'
+source 'https://github.com/lynx-family/Specs.git'
+
+platform :ios, '18.4'
+
+target 'PlaudExampleLynx' do
+  pod 'Lynx', '4.3.0', :subspecs => ['Framework']
+  pod 'PrimJS', '4.3.0', :subspecs => ['quickjs', 'napi']
+  pod 'XElement', '4.3.0'
+  pod 'LynxService', '4.3.0', :subspecs => ['Http']
+  pod 'PlaudBle', :path => '../../../packages/lynx'
+end

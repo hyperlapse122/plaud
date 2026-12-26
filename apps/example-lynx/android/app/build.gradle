@@ -1,0 +1,43 @@
+plugins {
+  id 'com.android.application'
+}
+
+android {
+  namespace 'dev.h82.plaud.example.lynx'
+  compileSdk rootProject.ext.compileSdk
+
+  defaultConfig {
+    applicationId 'dev.h82.plaud.example.lynx'
+    // Lynx's HTTP service crashes below 24, where its interface methods need a rewrite that its POM prevents.
+    minSdk 24
+    targetSdk 35
+    versionCode 1
+    versionName '0.0.0'
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_11
+    targetCompatibility JavaVersion.VERSION_11
+  }
+
+  sourceSets.main.assets.srcDirs = ['../../dist']
+}
+
+dependencies {
+  implementation project(':plaud-lynx')
+  implementation 'androidx.core:core:1.16.0'
+  // The pull-to-refresh element of xelement looks for this class.
+  implementation 'androidx.viewpager2:viewpager2:1.1.0'
+  implementation 'org.lynxsdk.lynx:lynx:4.3.0'
+  implementation 'org.lynxsdk.lynx:lynx-jssdk:4.3.0'
+  implementation 'org.lynxsdk.lynx:lynx-trace:4.3.0'
+  implementation 'org.lynxsdk.lynx:primjs:4.3.0'
+  implementation 'org.lynxsdk.lynx:xelement:4.3.0'
+  implementation 'org.lynxsdk.lynx:xelement-input:4.3.0'
+  // The version that xelement asks for (0.0.2) has no library for x86_64 emulators.
+  implementation 'org.lynxsdk.lynx:servalsvg:1.0.0'
+  implementation 'org.lynxsdk.lynx:lynx-service-http:4.3.0'
+  implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+  implementation 'org.lynxsdk.lynx:lynx-service-image:4.3.0'
+  implementation 'com.facebook.fresco:fresco:2.6.0'
+}
