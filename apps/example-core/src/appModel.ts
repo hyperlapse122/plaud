@@ -73,6 +73,8 @@ export class AppModel {
   private download: Promise<void> | null = null;
   /** Goes up when a person or a disconnect ends the downloads that run or wait. */
   private cancellations = 0;
+  /** Goes up when `close` ends the work, so that a start or a sign-in from before does not go on. */
+  private closings = 0;
 
   constructor(private readonly environment: Environment) {
     this.link = new DeviceLink(environment.radio, {
@@ -85,12 +87,13 @@ export class AppModel {
   readonly subscribe = this.store.subscribe;
 
   async start(): Promise<void> {
+    const { closings } = this;
     this.store.set({ stage: "loading" });
     try {
       this.store.set({
         autoDownload: (await this.environment.secrets.get("autoDownload")) !== "off",
       });
-      await this.useAccount(await Account.load(this.environment));
+      await this.useAccount(await Account.load(this.environment), closings);
     } catch (error) {
       console.error("the app did not start:", toProblem(error).message);
       this.store.set({ stage: "failed" });
@@ -99,13 +102,17 @@ export class AppModel {
 
   /** Ends all work, for example before the app changes to the simulator. */
   async close(): Promise<void> {
+    this.closings++;
     this.stopSearch();
     this.cancelDownload();
     await this.link.stop();
+    // The download still stores the part that it has.
+    await this.download?.catch(() => undefined);
   }
 
   async signIn(email: string, password: string): Promise<void> {
-    await this.useAccount(await Account.signIn(this.environment, email, password));
+    const { closings } = this;
+    await this.useAccount(await Account.signIn(this.environment, email, password), closings);
   }
 
   /** Recordings on the phone stay. */
@@ -115,11 +122,13 @@ export class AppModel {
     await this.useAccount(null);
   }
 
-  private async useAccount(account: Account | null): Promise<void> {
-    this.account = account;
-    this.library =
+  private async useAccount(account: Account | null, closings = this.closings): Promise<void> {
+    const library =
       account &&
       (await RecordingLibrary.open(this.environment.files, rsaDecryptor(account.privateKeyPem)));
+    if (closings !== this.closings) return;
+    this.account = account;
+    this.library = library;
     this.showLibrary();
     this.store.set({
       stage: account === null ? "signedOut" : account.device ? "ready" : "noDevice",
@@ -342,7 +351,10 @@ export class AppModel {
     try {
       await deleteFromSource(session.source(), this.openLibrary(), sessionIds, options);
     } finally {
-      if (!session.isClosed) await this.readList();
+      // The deletion counts, also when the list cannot be read now, for example during a recording.
+      await this.readList().catch((error: unknown) => {
+        if (!session.isClosed) console.warn("reading the list failed:", toProblem(error).message);
+      });
     }
   }
 

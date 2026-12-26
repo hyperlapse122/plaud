@@ -137,7 +137,7 @@ test("stops trying when the device belongs to another account", async () => {
   try {
     const { model } = setUp({ device: new SimulatedNotePro({ accountId: "somebody-else" }) });
     await model.start();
-    await vi.advanceTimersByTimeAsync(10000);
+    await vi.advanceTimersByTimeAsync(15000);
     expect(model.getState().link).toMatchObject({
       phase: "off",
       problem: { code: "accountRejected" },
@@ -145,6 +145,108 @@ test("stops trying when the device belongs to another account", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("connects again after a link that breaks during the handshake", async () => {
+  vi.useFakeTimers();
+  try {
+    const device = new SimulatedNotePro();
+    const connect = vi
+      .spyOn(device, "connect")
+      .mockReturnValueOnce(new SimulatedNotePro({ accountId: "never answers" }).connect());
+    const { model } = setUp({ device });
+    await model.start();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(model.getState().link.phase).toBe("waiting");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(model.getState().link.phase).toBe("connected");
+    expect(connect).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a new connection waits for the end of one that still opens", async () => {
+  const device = new SimulatedNotePro();
+  const connect = device.connect.bind(device);
+  let finishOpening = (): void => undefined;
+  const opened = new Promise<void>((resolve) => {
+    finishOpening = resolve;
+  });
+  let open = 0;
+  const { radio } = simulatorEnvironment(device, memoryFiles(), memorySecrets());
+  const oneConnection: Environment["radio"] = {
+    scan: (onDevice, onProblem) =>
+      radio.scan(
+        (nearby) =>
+          onDevice({
+            ...nearby,
+            connect: async () => {
+              if (open > 0) throw new Error("The device is already connected");
+              open++;
+              await opened;
+              const connection = connect();
+              const disconnect = connection.disconnect.bind(connection);
+              connection.disconnect = async () => {
+                open = 0;
+                await disconnect();
+              };
+              return connection;
+            },
+          }),
+        onProblem,
+      ),
+  };
+  const { model } = setUp({ device, change: { radio: oneConnection } });
+  const problems: unknown[] = [];
+  model.subscribe(() => {
+    const { link } = model.getState();
+    if (link.phase === "waiting") problems.push(link.problem.code);
+  });
+  await model.start();
+  await until(model, (state) => state.link.phase === "connecting");
+  await model.disconnect();
+  model.connect();
+  // Long enough for a second search to find the device.
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  finishOpening();
+  await until(model, (state) => state.link.phase === "connected");
+  expect(problems).toEqual([]);
+});
+
+test("asks for a refused permission only when the person connects", async () => {
+  vi.useFakeTimers();
+  try {
+    const scan = vi.fn((_: unknown, onProblem: (problem: "bluetoothDenied") => void) => {
+      onProblem("bluetoothDenied");
+      return () => undefined;
+    });
+    const { model } = setUp({ change: { radio: { scan } } });
+    await model.start();
+    await vi.advanceTimersByTimeAsync(60000);
+    model.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(scan).toHaveBeenCalledTimes(1);
+    expect(model.getState().link).toMatchObject({
+      phase: "off",
+      problem: { code: "bluetoothDenied" },
+    });
+    model.connect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(scan).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("starts nothing after it is closed", async () => {
+  const scan = vi.fn(() => () => undefined);
+  const { model } = setUp({ change: { radio: { scan } } });
+  const starting = model.start();
+  await model.close();
+  await starting;
+  expect(scan).not.toHaveBeenCalled();
+  expect(model.getState().link.phase).toBe("off");
 });
 
 test("connects again after the link drops", async () => {
@@ -276,6 +378,25 @@ test("deletes from the device only with a verified copy, unless the person accep
   await model.deleteFromDevice([newer], { withoutCopy: true });
   expect(model.getState().onDevice).toEqual([]);
   expect(model.getState().library).toMatchObject([{ sessionId: older, state: "stored" }]);
+});
+
+test("a deletion counts when a recording starts right after it", async () => {
+  const { device, model } = setUp();
+  await model.start();
+  await until(model, downloaded(2));
+  const [sessionId] = device.sessionIds as [number];
+  const { session } = model.connected();
+  const list = session.listRecordings.bind(session);
+  session.listRecordings = async () => {
+    const entries = await list();
+    // The list that proves the deletion.
+    if (!entries.some((entry) => entry.sessionId === sessionId)) device.pressRecord();
+    return entries;
+  };
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  await model.deleteFromDevice([sessionId]);
+  expect(warn).toHaveBeenCalledOnce();
+  expect(device.sessionIds).not.toContain(sessionId);
 });
 
 test("renames, trashes, restores and purges recordings on the phone", async () => {
