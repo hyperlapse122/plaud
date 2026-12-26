@@ -37,7 +37,7 @@ test("passes writes and notifications through", async () => {
 
 test("offers no MTU request where the system chooses the size", async () => {
   phone.answers["connect"] = () => ({ canRequestMtu: false });
-  expect((await new LynxBleCentral(phone).connect("A")).requestMtu).toBeUndefined();
+  expect(await new LynxBleCentral(phone).connect("A")).toHaveProperty("requestMtu", undefined);
 });
 
 test("starts an operation after the one before it", async () => {

@@ -91,7 +91,7 @@ export class BleBridge {
   private async pump(): Promise<never> {
     for (;;) {
       const events = (await this.call("nextEvents")) as BleEvent[];
-      for (const event of events) for (const listener of [...this.listeners]) listener(event);
+      for (const event of events) for (const listener of this.listeners) listener(event);
     }
   }
 }
