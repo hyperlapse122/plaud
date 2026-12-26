@@ -131,6 +131,16 @@ test("starts when Bluetooth is turned on later", async () => {
   expect(scan.manager.startDeviceScan).toHaveBeenCalledOnce();
 });
 
+test("searches again after Bluetooth goes off and on", async () => {
+  const scan = scanWith("PoweredOn");
+  await vi.waitFor(() => expect(scan.manager.startDeviceScan).toHaveBeenCalledOnce());
+  scan.changeState("PoweredOff");
+  scan.changeState("PoweredOn");
+  scan.changeState("PoweredOn");
+  expect(scan.problems).toEqual(["bluetoothOff"]);
+  expect(scan.manager.startDeviceScan).toHaveBeenCalledTimes(2);
+});
+
 test.each([
   { version: 34, permissions: ["scan", "connect"] },
   { version: 30, permissions: ["location"] },

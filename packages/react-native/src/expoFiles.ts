@@ -49,7 +49,21 @@ export function expoFiles(root: Directory): ExpoFiles {
     await from.move(to);
   }
 
+  async function isSameFile(a: string, b: string): Promise<boolean> {
+    const sameName = (left: string, right: string): boolean =>
+      left.normalize("NFC").toLowerCase() === right.normalize("NFC").toLowerCase();
+    if (!sameName(a, b)) return false;
+    const name = b.slice(b.lastIndexOf("/") + 1);
+    const parent = b.includes("/") ? b.slice(0, b.lastIndexOf("/")) : "";
+    return (
+      folder(parent)
+        .list()
+        .filter((entry) => sameName(entry.name, name)).length === 1
+    );
+  }
+
   return {
+    isSameFile,
     uri: (path) => file(path).uri,
     async read(path) {
       await finishWrite(path);
@@ -90,7 +104,12 @@ export function expoFiles(root: Directory): ExpoFiles {
     size: async (path) => (file(path).exists ? file(path).size : null),
     async move(from, to) {
       makeParent(to);
-      await move(file(from), file(to));
+      if (await isSameFile(from, to)) {
+        // Only the case differs, and to delete the target would delete the file itself.
+        const between = file(`${to}.new`);
+        await move(file(from), between);
+        await between.move(file(to));
+      } else await move(file(from), file(to));
     },
     async remove(path) {
       if (file(path).exists) file(path).delete();
@@ -103,18 +122,6 @@ export function expoFiles(root: Directory): ExpoFiles {
     },
     async removeEmptyFolder(path) {
       if (folder(path).list().length === 0) folder(path).delete();
-    },
-    async isSameFile(a, b) {
-      const sameName = (left: string, right: string): boolean =>
-        left.normalize("NFC").toLowerCase() === right.normalize("NFC").toLowerCase();
-      if (!sameName(a, b)) return false;
-      const name = b.slice(b.lastIndexOf("/") + 1);
-      const parent = b.includes("/") ? b.slice(0, b.lastIndexOf("/")) : "";
-      return (
-        folder(parent)
-          .list()
-          .filter((entry) => sameName(entry.name, name)).length === 1
-      );
     },
   };
 }

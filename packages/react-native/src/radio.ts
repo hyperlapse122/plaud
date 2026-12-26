@@ -38,6 +38,7 @@ export function createReactNativeRadio(given?: BleManager): Radio {
   return {
     scan(onDevice, onProblem) {
       let isStopped = false;
+      let isScanning = false;
       let stateChange: { remove(): void } | null = null;
 
       const startScan = (): void => {
@@ -70,8 +71,10 @@ export function createReactNativeRadio(given?: BleManager): Radio {
           if (isStopped) return;
           const problem = STATE_PROBLEMS[state];
           if (problem) onProblem(problem);
-          else if (state === State.PoweredOn) {
-            stateChange?.remove();
+          // The system ends a scan when Bluetooth goes off.
+          if (state !== State.PoweredOn) isScanning = false;
+          else if (!isScanning) {
+            isScanning = true;
             startScan();
           }
         }, true);
