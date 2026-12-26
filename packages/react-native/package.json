@@ -1,6 +1,6 @@
 {
   "name": "@hyperlapse122/plaud-react-native",
-  "version": "0.0.0",
+  "version": "0.1.0-next.0",
   "description": "Unofficial React Native adapter for the Plaud Note Pro",
   "license": "Apache-2.0",
   "repository": {

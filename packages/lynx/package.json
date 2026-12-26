@@ -1,6 +1,6 @@
 {
   "name": "@hyperlapse122/plaud-lynx",
-  "version": "0.0.0",
+  "version": "0.1.0-next.0",
   "description": "Unofficial Bluetooth module for Lynx apps that use a Plaud Note Pro",
   "license": "Apache-2.0",
   "repository": {
