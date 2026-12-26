@@ -1,9 +1,14 @@
-import { existsSync } from "node:fs";
+import { parseEnv } from "node:util";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExpoConfig } from "expo/config";
 
 const localEnvironment = join(__dirname, "../../.env.local");
-if (existsSync(localEnvironment)) process.loadEnvFile(localEnvironment);
+const responseKey =
+  process.env.PLAUD_RESPONSE_KEY ??
+  (existsSync(localEnvironment)
+    ? parseEnv(readFileSync(localEnvironment, "utf8")).PLAUD_RESPONSE_KEY
+    : undefined);
 
 const config: ExpoConfig = {
   name: "Plaud Example",
@@ -14,7 +19,7 @@ const config: ExpoConfig = {
   orientation: "default",
   userInterfaceStyle: "automatic",
   // Without a key, the app can use only the simulated device.
-  extra: { responseKey: process.env.PLAUD_RESPONSE_KEY },
+  extra: { responseKey },
   ios: {
     bundleIdentifier: "dev.h82.plaud.example",
     supportsTablet: true,

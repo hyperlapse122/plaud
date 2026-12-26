@@ -21,6 +21,12 @@ targets:
         NSBluetoothAlwaysUsageDescription: The app uses Bluetooth to connect to your Plaud Note Pro.
         UIBackgroundModes: [bluetooth-central]
         UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: SceneDelegate
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

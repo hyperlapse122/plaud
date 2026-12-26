@@ -296,6 +296,7 @@ export class SimulatedNotePro {
       u32(this.active ? 4099 : 1),
       Uint8Array.of(1, 0, 0, 1),
       u32(this.active?.sessionId ?? 0),
+      u8(3),
     );
   }
 

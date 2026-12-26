@@ -7,7 +7,6 @@
 #import "PageController.h"
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
-@property(nonatomic, strong) UIWindow *window;
 @end
 
 @implementation AppDelegate
@@ -18,10 +17,23 @@
   [config registerModule:PlaudBle.class];
   [config registerModule:HostModule.class];
   [[LynxEnv sharedInstance] prepareConfig:config];
-  self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+  return YES;
+}
+
+@end
+
+@interface SceneDelegate : UIResponder <UIWindowSceneDelegate>
+@property(nonatomic, strong) UIWindow *window;
+@end
+
+@implementation SceneDelegate
+
+- (void)scene:(UIScene *)scene
+    willConnectToSession:(UISceneSession *)session
+                 options:(UISceneConnectionOptions *)options {
+  self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
   self.window.rootViewController = [PageController new];
   [self.window makeKeyAndVisible];
-  return YES;
 }
 
 @end

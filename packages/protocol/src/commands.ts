@@ -141,7 +141,7 @@ export const DeviceCommands = {
       };
     },
   ),
-  getState: command(3, 3, nothing, 15, (frame) => ({
+  getState: command(3, 3, nothing, 16, (frame) => ({
     /** The recording that runs or is paused, or 0. */
     sessionId: readU32(frame, 11),
     /** 1 when the device can take part in Find My, 3 when it cannot. */
@@ -202,7 +202,7 @@ export const DeviceCommands = {
     23,
     23,
     () => Uint8Array.of(1, 0),
-    8,
+    13,
     (frame) => ({
       sessionId: readU32(frame, 3),
       fileSize: readU32(frame, 9),
@@ -295,18 +295,21 @@ const NO_OFFSET = 0xffffffff;
 const END_COMPLETE = 1;
 const END_ABORTED = 2;
 
-/** A packet of a file transfer, or null for another frame. */
+/** A packet of a file transfer, or null for another or incomplete frame. */
 export function parseFilePacket(frame: Uint8Array): FilePacket | null {
   if (commandOf(frame) === DevicePush.TRANSFER_DONE)
-    return { kind: "done", sessionId: readU32(frame, 3) };
-  if (frame[0] !== FRAME_FILE_DATA) return null;
+    return frame.length < 7 ? null : { kind: "done", sessionId: readU32(frame, 3) };
+  if (frame[0] !== FRAME_FILE_DATA || frame.length < 10) return null;
+  const length = readU8(frame, 9);
+  if (frame.length < 10 + length) return null;
   const offset = readU32(frame, 5);
-  if (offset === NO_OFFSET) return { kind: "end", isComplete: readU8(frame, 10) === END_COMPLETE };
+  if (offset === NO_OFFSET)
+    return length === 1 ? { kind: "end", isComplete: readU8(frame, 10) === END_COMPLETE } : null;
   return {
     kind: "data",
     sessionId: readU32(frame, 1),
     offset,
-    data: frame.slice(10, 10 + readU8(frame, 9)),
+    data: frame.slice(10, 10 + length),
   };
 }
 

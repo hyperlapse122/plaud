@@ -106,6 +106,25 @@ describe("replies", () => {
   it("rejects a reply that is cut off", () => {
     expect(() => C.getBattery.parse(encodeFrame(9))).toThrow(/expected 5/);
   });
+
+  it("rejects state replies missing their last documented field", () => {
+    expect(() => C.getState.parse(bytes("010300000000000000000000000000"))).toThrow(/expected 16/);
+  });
+
+  it("rejects stop replies missing their last documented field", () => {
+    expect(() => C.stopRecording.parse(bytes("01170000d2496b00"))).toThrow(/expected 13/);
+  });
+
+  it("decodes independently specified state and stop frames", () => {
+    expect(C.getState.parse(bytes("010300000000000000000000d2496b01"))).toEqual({
+      sessionId: 1800000000,
+      findMyToken: 1,
+    });
+    expect(C.stopRecording.parse(bytes("01170000d2496b020100220000"))).toEqual({
+      sessionId: 1800000000,
+      fileSize: 8704,
+    });
+  });
 });
 
 it("answers only events that ask for it", () => {
@@ -169,4 +188,17 @@ describe("advertisement", () => {
     expect(readNoteProAdvertisement(data(1).slice(0, -1))).toBeNull();
     expect(readNoteProAdvertisement(u32(0))).toBeNull();
   });
+});
+
+it("rejects truncated file headers, payloads and completion markers", () => {
+  for (const bytes of [
+    [2, 7, 0, 0, 0, 0, 0, 0, 0, 2, 42, 43],
+    [2, 0, 0, 0, 0, 255, 255, 255, 255, 1, 1],
+    [1, 29, 0, 7, 0, 0, 0],
+  ]) {
+    const packet = Uint8Array.from(bytes);
+    expect(parseFilePacket(packet)).not.toBeNull();
+    for (let end = 0; end < packet.length; end++)
+      expect(parseFilePacket(packet.slice(0, end))).toBeNull();
+  }
 });

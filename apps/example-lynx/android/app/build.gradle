@@ -20,6 +20,25 @@ android {
     targetCompatibility JavaVersion.VERSION_11
   }
 
+  // Prefer the NDK runtime over Animax's 4 KB prebuilt copy.
+  ndkVersion '28.2.13676358'
+  def runtime = tasks.register('stageCppRuntime', Sync) {
+    from(androidComponents.sdkComponents.ndkDirectory.map { it.dir('toolchains/llvm/prebuilt') }) {
+      include '*/sysroot/usr/lib/*/libc++_shared.so'
+      eachFile { file ->
+        def abi = ['aarch64-linux-android':'arm64-v8a', 'arm-linux-androideabi':'armeabi-v7a',
+                   'i686-linux-android':'x86', 'x86_64-linux-android':'x86_64'][file.file.parentFile.name]
+        if (abi) file.path = "${abi}/libc++_shared.so"
+        else file.exclude()
+      }
+      includeEmptyDirs = false
+    }
+    into layout.buildDirectory.dir('cppRuntime')
+  }
+  preBuild.dependsOn(runtime)
+  sourceSets.main.jniLibs.srcDir(layout.buildDirectory.dir('cppRuntime'))
+  packaging.jniLibs.pickFirsts += ['**/libc++_shared.so']
+
   sourceSets.main.assets.srcDirs = ['../../dist']
 }
 
@@ -39,5 +58,6 @@ dependencies {
   implementation 'org.lynxsdk.lynx:lynx-service-http:4.3.0'
   implementation 'com.squareup.okhttp3:okhttp:4.12.0'
   implementation 'org.lynxsdk.lynx:lynx-service-image:4.3.0'
-  implementation 'com.facebook.fresco:fresco:2.6.0'
+  implementation 'com.facebook.fresco:fresco:3.7.0'
+  implementation 'org.lynxsdk.lynx:lynxtextra:0.2.4'
 }

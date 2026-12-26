@@ -17,6 +17,7 @@ The example apps for [React Native](apps/example-react-native) and [Lynx](apps/e
 - [Bluetooth protocol](docs/protocol.md)
 - [Recording files](docs/recordings.md)
 - [Account](docs/account.md)
+- [Verification skills and feature matrix](docs/verification.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## Install
