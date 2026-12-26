@@ -23,7 +23,7 @@ pnpm --filter @plaud/example-lynx android  # emulator or device
 pnpm --filter @plaud/example-lynx ios      # opens Xcode
 ```
 
-Android needs JDK 17 or newer, the Android SDK in `ANDROID_HOME`, and `adb` in the `PATH`. iOS needs Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [CocoaPods](https://cocoapods.org/). The host needs iOS 18.4 or later, because earlier versions do not play the Ogg Opus files of the recordings. Xcode asks for your team when you run the app on an iPhone.
+Android needs JDK 17 or newer, NDK 28.2.13676358, the Android SDK in `ANDROID_HOME`, and `adb` in the `PATH`. iOS needs Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [CocoaPods](https://cocoapods.org/). The host needs iOS 18.4 or later, because earlier versions do not play the Ogg Opus files of the recordings. Xcode asks for your team when you run the app on an iPhone.
 
 Choose **Try with a simulated device** on the first screen. For a real Note Pro, add a [response key](../../docs/account.md) to `.env.local` in the root of the repository before you build:
 
