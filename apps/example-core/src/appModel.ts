@@ -1,4 +1,8 @@
-import type { NearbyDevice, NoteProSession } from "@hyperlapse122/plaud-protocol";
+import {
+  type NearbyDevice,
+  NoReplyError,
+  type NoteProSession,
+} from "@hyperlapse122/plaud-protocol";
 import {
   type FileResult,
   RecordingLibrary,
@@ -37,6 +41,8 @@ export interface AppState {
   readonly recorder: Recorder;
   /** The last list that the device sent. Null before the first one. */
   readonly onDevice: readonly SourceRecording[] | null;
+  /** Why the device sent no list the last time, or null. */
+  readonly listProblem: ProblemCode | null;
   readonly library: readonly StoredRecording[];
   readonly transfer: Transfer | null;
   /** Recordings that the last download did not get, or that cannot be played. */
@@ -52,6 +58,7 @@ const INITIAL: AppState = {
   status: null,
   recorder: { phase: "idle" },
   onDevice: null,
+  listProblem: null,
   library: [],
   transfer: null,
   failures: new Map(),
@@ -212,7 +219,9 @@ export class AppModel {
   private handleLink(link: LinkState): void {
     if (link.phase !== "connected") this.device = null;
     this.store.set(
-      link.phase === "connected" ? { link } : { link, status: null, recorder: { phase: "idle" } },
+      link.phase === "connected"
+        ? { link }
+        : { link, status: null, recorder: { phase: "idle" }, listProblem: null },
     );
   }
 
@@ -274,7 +283,16 @@ export class AppModel {
   }
 
   private async readList(): Promise<void> {
-    this.store.set({ onDevice: await this.connected().session.listRecordings() });
+    const { session } = this.connected();
+    try {
+      this.store.set({ onDevice: await session.listRecordings(), listProblem: null });
+    } catch (error) {
+      // The device answers other commands while a computer uses it as a disk.
+      const problem =
+        error instanceof NoReplyError ? new Problem("usbDisk", error.message) : toProblem(error);
+      if (!session.isClosed) this.store.set({ listProblem: problem.code });
+      throw problem;
+    }
   }
 
   async setAutoDownload(on: boolean): Promise<void> {
@@ -386,7 +404,7 @@ export class AppModel {
   ): Promise<void> {
     const result = await action(this.openLibrary());
     this.showLibrary();
-    if ("result" in result && result.result !== "done" && result.result !== "unchanged") {
+    if ("result" in result && ["conflict", "missing", "failed"].includes(result.result)) {
       throw new Problem("fileFailed", result.error ?? result.result);
     }
   }

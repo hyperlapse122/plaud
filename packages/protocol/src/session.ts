@@ -51,6 +51,13 @@ export class DisconnectedError extends Error {
   }
 }
 
+export class NoReplyError extends Error {
+  constructor(waitingFor: string, timeoutMs: number) {
+    super(`the device sent no ${waitingFor} within ${timeoutMs} ms`);
+    this.name = "NoReplyError";
+  }
+}
+
 /** The device stops a transfer when a recording starts or stops, or when USB or Wi-Fi takes over. */
 export class TransferAbortedError extends Error {
   constructor() {
@@ -121,10 +128,7 @@ class Mailbox {
         this.waiters.delete(waiter);
         reject(error as Error);
       };
-      const timer = setTimeout(
-        () => fail(new Error(`the device sent no ${waitingFor} within ${timeoutMs} ms`)),
-        timeoutMs,
-      );
+      const timer = setTimeout(() => fail(new NoReplyError(waitingFor, timeoutMs)), timeoutMs);
       const waiter: Waiter = {
         accepts,
         resolve: (packet) => {
@@ -259,7 +263,10 @@ export class NoteProSession {
     ]);
   }
 
-  /** Every finished recording. Lists are read one at a time. */
+  /**
+   * Every finished recording. Lists are read one at a time. The device sends no list while a computer uses it as a
+   * disk, which ends in a `NoReplyError`.
+   */
   listRecordings(): Promise<RecordingEntry[]> {
     const read = (): Promise<RecordingEntry[]> => this.readList();
     const list = this.listing.then(read, read);

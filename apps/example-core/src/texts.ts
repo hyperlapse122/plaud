@@ -55,6 +55,7 @@ const en = {
   paused: "Paused",
 
   noRecordings: "No recordings yet",
+  noList: "The Note Pro sent no list",
   noRecordingsHint: "Press and hold the button on the Note Pro, or tap Record here.",
   noRecordingsOffline: "Recordings appear here after the Note Pro connects.",
   onDeviceOnly: "On the device only",
@@ -261,6 +262,7 @@ const ko: Texts = {
   paused: "일시 정지됨",
 
   noRecordings: "아직 녹음이 없습니다",
+  noList: "Note Pro가 목록을 보내지 않았습니다",
   noRecordingsHint: "Note Pro의 버튼을 길게 누르거나 여기에서 녹음 시작을 누르세요.",
   noRecordingsOffline: "Note Pro가 연결되면 녹음이 여기에 나타납니다.",
   onDeviceOnly: "기기에만 있음",

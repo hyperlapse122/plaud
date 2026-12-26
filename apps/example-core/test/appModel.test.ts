@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import type { NearbyDevice } from "@hyperlapse122/plaud-protocol";
 import { AccountError } from "@hyperlapse122/plaud-protocol/account";
 import { SimulatedNotePro, memoryFiles } from "@hyperlapse122/plaud-protocol/simulator";
@@ -130,6 +131,24 @@ test("registers a device that belongs to nobody before it connects", async () =>
     versionCode: 67585,
   });
   await until(model, (state) => state.link.phase === "connected");
+});
+
+test("says why there is no list while a computer uses the device as a disk", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const device = new SimulatedNotePro();
+    device.usbDisk = true;
+    const { model } = setUp({ device });
+    await model.start();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(model.getState()).toMatchObject({ onDevice: null, listProblem: "usbDisk" });
+    device.usbDisk = false;
+    await model.refresh();
+    expect(model.getState()).toMatchObject({ onDevice: { length: 3 }, listProblem: null });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("stops trying when the device belongs to another account", async () => {
@@ -416,6 +435,40 @@ test("renames, trashes, restores and purges recordings on the phone", async () =
   expect([...files.keys()].some((path) => path.includes(String(newer)))).toBe(false);
   await model.refresh();
   expect(model.getState().library[1]!.state).toBe("purged");
+});
+
+test("renames and restores a copy that the key does not open", async () => {
+  const { model, environment } = setUp();
+  await model.start();
+  const { library } = await until(model, downloaded(2));
+  const { sessionId } = library[0]!;
+  await model.close();
+  const { privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  const files = new Map<string, Uint8Array>();
+  const other = new AppModel({
+    ...environment,
+    files: memoryFiles(files),
+    secrets: memorySecrets({ ...SIMULATED_SECRETS, privateKey }),
+  });
+  models.push(other);
+  // The session needs the right key, so the copy comes from the first phone.
+  const original = await environment.files.read(`originals/${sessionId}.bin`);
+  const index = await environment.files.read("library.json");
+  files.set(`originals/${sessionId}.bin`, original!);
+  files.set("library.json", index!);
+  await other.start();
+  await other.rename(sessionId, "Meeting");
+  await other.moveToTrash(sessionId);
+  await other.restore(sessionId);
+  expect(other.getState().library.find((item) => item.sessionId === sessionId)).toMatchObject({
+    state: "stored",
+    title: "Meeting",
+    audio: null,
+  });
 });
 
 test("changes settings and reads them back", async () => {

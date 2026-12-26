@@ -72,7 +72,12 @@ async function syncOne(
   const intact = await library.intactOriginal(sessionId);
   const problem = intact && library.audioProblem(intact);
   if (intact?.length === size && problem?.kind !== "damaged") {
-    return { sessionId, result: "unchanged", audioError: problem?.message ?? null };
+    if (problem || known?.audio) {
+      return { sessionId, result: "unchanged", audioError: problem?.message ?? null };
+    }
+    // The key did not open the original when it was added, but the key of now does.
+    const { audioError } = await library.add(sessionId, intact);
+    return { sessionId, result: "unchanged", audioError };
   }
   const expected = Math.max(known?.size ?? 0, local?.length ?? 0);
   if (size < expected)
