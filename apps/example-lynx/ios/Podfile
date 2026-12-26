@@ -10,3 +10,19 @@ target 'PlaudExampleLynx' do
   pod 'LynxService', '4.3.0', :subspecs => ['Http']
   pod 'PlaudBle', :path => '../../../packages/lynx'
 end
+
+# Keep older pods within Xcode's supported range. PrimJS 4.3 uses its portable
+# BigInt conversions below iOS 18. The application still targets iOS 18.4.
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      settings = config.build_settings
+      if target.name == 'Lynx'
+        settings['OTHER_CFLAGS'] = '$(inherited) -Wno-error=deprecated-declarations -Wno-error=deprecated-implementations'
+      end
+      if settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f < 17
+        settings['IPHONEOS_DEPLOYMENT_TARGET'] = '17.0'
+      end
+    end
+  end
+end
