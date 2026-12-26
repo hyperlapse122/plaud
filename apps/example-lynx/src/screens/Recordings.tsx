@@ -11,9 +11,11 @@ import { Txt } from "../ui/Txt";
 
 export function RecordingsScreen() {
   const { model, open } = useApp();
-  const { onDevice, library, transfer, failures, link, recorder } = useAppState();
+  const { onDevice, listProblem, library, transfer, failures, link, recorder } = useAppState();
   const items = useMemo(() => recordingList(onDevice, library), [onDevice, library]);
   const isConnected = link.phase === "connected";
+  const connectedNote = listProblem === null ? texts.noRecordingsHint : texts.problems[listProblem];
+  const emptyNote = isConnected ? connectedNote : texts.noRecordingsOffline;
   const canDownload =
     isConnected && recorder.phase === "idle" && missingRecordings(onDevice, library).length > 0;
 
@@ -74,10 +76,10 @@ export function RecordingsScreen() {
           {items.length === 0 && (
             <list-item estimated-main-axis-size-px={120} item-key="empty" key="empty">
               <view className="empty">
-                <Txt className="heading centered">{texts.noRecordings}</Txt>
-                <Txt className="secondary centered">
-                  {isConnected ? texts.noRecordingsHint : texts.noRecordingsOffline}
+                <Txt className="heading centered">
+                  {isConnected && listProblem !== null ? texts.noList : texts.noRecordings}
                 </Txt>
+                <Txt className="secondary centered">{emptyNote}</Txt>
               </view>
             </list-item>
           )}

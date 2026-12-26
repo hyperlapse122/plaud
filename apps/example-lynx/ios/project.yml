@@ -1,7 +1,7 @@
 name: PlaudExampleLynx
 options:
   deploymentTarget:
-    iOS: "13.0"
+    iOS: "18.4"
 targets:
   PlaudExampleLynx:
     type: application
