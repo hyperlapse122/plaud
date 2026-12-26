@@ -7,4 +7,5 @@ export * from "./crc.js";
 export * from "./gatt.js";
 export * from "./keyExchange.js";
 export * from "./ogg.js";
+export * from "./radio.js";
 export * from "./session.js";
