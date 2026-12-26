@@ -1,0 +1,14 @@
+version = 1
+agents = ["claude", "codex"]
+
+[[skills]]
+name = "verify"
+source = "path:./skills/verify"
+
+[[skills]]
+name = "verify-ble"
+source = "path:./skills/verify-ble"
+
+[[skills]]
+name = "verify-protocol"
+source = "path:./skills/verify-protocol"
