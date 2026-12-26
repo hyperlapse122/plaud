@@ -35,6 +35,6 @@ The build contains this key, so do not share it. The Note Pro accepts one phone 
 
 ## Notes for your own Lynx app
 
-- The JavaScript engine of Lynx has no `Intl`, `TextEncoder` or `crypto`, and no built-in methods newer than ES2020, such as `at` and `replaceAll`. `tsconfig.json` limits `lib`, so the compiler reports them.
+- The JavaScript engine of Lynx has no `Intl`, `TextEncoder` or `crypto`, and no built-in methods newer than ES2020, such as `at` and `replaceAll`. It also has no `normalize`. The compiler reports only the newer methods, because `tsconfig.json` limits `lib` to ES2020.
 - `fetch` works only with the HTTP service of Lynx in the host app. It reports a request that did not reach the server as status 499.
 - `android/app/build.gradle` explains the versions that differ from the defaults of Lynx.
