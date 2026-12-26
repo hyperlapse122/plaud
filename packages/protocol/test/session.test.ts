@@ -4,6 +4,7 @@ import {
   DeviceCommands,
   DisconnectedError,
   NoteProSession,
+  NoReplyError,
   RecordingActiveError,
   TransferAbortedError,
   checkOgg,
@@ -76,6 +77,24 @@ describe("a session with a Note Pro", () => {
       await rejected;
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("times out an unanswered request and accepts a later request", async () => {
+    const session = await NoteProSession.open(new SimulatedNotePro().connect(), credentials);
+    vi.useFakeTimers();
+    try {
+      const unanswered = session.call({ ...DeviceCommands.getBattery, request: 0x7ffd }, [], 100);
+      const rejected = expect(unanswered).rejects.toBeInstanceOf(NoReplyError);
+      await vi.advanceTimersByTimeAsync(100);
+      await rejected;
+      expect(await session.call(DeviceCommands.getBattery, [])).toEqual({
+        charging: false,
+        level: 82,
+      });
+    } finally {
+      vi.useRealTimers();
+      await session.close();
     }
   });
 
