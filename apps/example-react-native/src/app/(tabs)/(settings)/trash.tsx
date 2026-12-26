@@ -34,7 +34,8 @@ export default function TrashScreen() {
         }
         renderItem={({ item }) => {
           const { sessionId, title } = item;
-          const name = title ?? recordingDate(sessionId);
+          const date = recordingDate(sessionId);
+          const name = title ?? date;
           return (
             <View style={styles.row}>
               <View style={styles.main}>
@@ -42,6 +43,7 @@ export default function TrashScreen() {
                   {name}
                 </Text>
                 <Text style={styles.secondary}>
+                  {title !== null && `${date} · `}
                   {recordingTime(sessionId)} · {lengthText(item.size, item)}
                 </Text>
               </View>

@@ -1,8 +1,8 @@
 import { type RecordingItem } from "@plaud/example-core";
-import { SymbolView } from "expo-symbols";
 import { memo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
+import { Glyph } from "./Glyph";
 import { colors, themedStyles } from "./colors";
 import { lengthText, recordingDate, recordingTime } from "./format";
 import { texts } from "./texts";
@@ -31,14 +31,14 @@ export const RecordingRow = memo(function RecordingRow({ item, note, onOpen }: P
         <Text style={styles.secondary}>{details.filter(Boolean).join(" · ")}</Text>
         {note !== null && <Text style={styles.secondary}>{note}</Text>}
       </View>
-      <SymbolView
+      <Glyph
         name={
           copy === null
             ? { ios: "arrow.down.circle", android: "download" }
             : { ios: "chevron.right", android: "chevron_right" }
         }
         size={copy === null ? 22 : 14}
-        tintColor={copy === null ? colors.accent : colors.secondaryText}
+        color={copy === null ? colors.accent : colors.secondaryText}
       />
     </Pressable>
   );

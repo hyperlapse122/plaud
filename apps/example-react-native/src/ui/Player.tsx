@@ -1,10 +1,11 @@
 import { clock } from "@plaud/example-core";
 import { Host, Slider } from "@expo/ui";
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
-import { SymbolView, type SymbolViewProps } from "expo-symbols";
+import type { SymbolViewProps } from "expo-symbols";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
+import { Glyph } from "./Glyph";
 import { colors, themedStyles } from "./colors";
 import { texts } from "./texts";
 import { showProblem } from "./useAction";
@@ -115,7 +116,7 @@ function IconButton({
       onPress={onPress}
       style={styles.icon}
     >
-      <SymbolView name={icon} size={size} tintColor={colors.accent} />
+      <Glyph color={colors.accent} name={icon} size={size} />
     </Pressable>
   );
 }

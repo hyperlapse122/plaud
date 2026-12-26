@@ -1,6 +1,7 @@
-import { SymbolView, type SymbolViewProps } from "expo-symbols";
+import type { SymbolViewProps } from "expo-symbols";
 import { ActivityIndicator, Pressable, StyleSheet } from "react-native";
 import { Text } from "@/ui/Text";
+import { Glyph } from "./Glyph";
 import { colors } from "./colors";
 
 interface Props {
@@ -41,7 +42,7 @@ export function ActionButton({
       {isBusy ? (
         <ActivityIndicator color={color} />
       ) : (
-        icon !== undefined && <SymbolView name={icon} size={20} tintColor={color} />
+        icon !== undefined && <Glyph color={color} name={icon} size={20} />
       )}
       <Text style={[styles.label, { color }]}>{label}</Text>
     </Pressable>

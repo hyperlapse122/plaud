@@ -1,9 +1,9 @@
 import { useRouter } from "expo-router";
-import { SymbolView } from "expo-symbols";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionButton } from "@/ui/ActionButton";
+import { Glyph } from "@/ui/Glyph";
 import { useApp } from "@/ui/AppProvider";
 import { colors, themedStyles } from "@/ui/colors";
 import { texts } from "@/ui/texts";
@@ -18,11 +18,7 @@ export default function WelcomeScreen() {
       style={styles.screen}
     >
       <View style={styles.intro}>
-        <SymbolView
-          name={{ ios: "waveform", android: "graphic_eq" }}
-          size={56}
-          tintColor={colors.accent}
-        />
+        <Glyph name={{ ios: "waveform", android: "graphic_eq" }} size={56} color={colors.accent} />
         <Text accessibilityRole="header" style={styles.title}>
           {texts.welcomeTitle}
         </Text>

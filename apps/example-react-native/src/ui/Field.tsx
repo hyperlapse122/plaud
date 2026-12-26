@@ -1,5 +1,6 @@
-import { FieldGroup, ListItem, Row, Spacer, Text } from "@expo/ui";
+import { Column, FieldGroup, ListItem, Row, Spacer, Text } from "@expo/ui";
 import type { ReactNode } from "react";
+import { useWindowDimensions } from "react-native";
 import { colors, themedStyles } from "./colors";
 
 const styles = themedStyles(() => ({
@@ -18,7 +19,18 @@ export function footer(text: string | null): ReactNode {
   );
 }
 
+const STACK_FROM_FONT_SCALE = 1.5;
+
 export function ValueRow({ name, value }: { name: string; value: string }) {
+  const { fontScale } = useWindowDimensions();
+  if (fontScale >= STACK_FROM_FONT_SCALE) {
+    return (
+      <Column>
+        <Text textStyle={styles.primary}>{name}</Text>
+        <Text textStyle={styles.secondary}>{value}</Text>
+      </Column>
+    );
+  }
   return (
     <Row alignment="center">
       <Text textStyle={styles.primary}>{name}</Text>
