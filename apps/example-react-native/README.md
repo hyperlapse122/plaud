@@ -33,4 +33,4 @@ PLAUD_RESPONSE_KEY=…
 
 The build contains this key, so do not share it. The Note Pro accepts one phone at a time. Close the Plaud app before you connect.
 
-Expo generates `ios/` and `android/` from `app.config.ts`, and Git ignores both. To run on an iPhone, open `ios/PlaudExample.xcworkspace` in Xcode and select your team.
+Expo generates `ios/` and `android/` from `app.config.ts`, and Git ignores both. Playback on an iPhone needs iOS 18.4 or later, because earlier versions do not play Ogg Opus. To run on an iPhone, open `ios/PlaudExample.xcworkspace` in Xcode and select your team.

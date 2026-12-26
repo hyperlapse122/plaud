@@ -13,11 +13,13 @@ import { showProblem } from "@/ui/useAction";
 
 export default function RecordingsScreen() {
   const { model } = useApp();
-  const { onDevice, library, transfer, failures, link, recorder } = useAppState();
+  const { onDevice, listProblem, library, transfer, failures, link, recorder } = useAppState();
   const router = useRouter();
   const [isRefreshing, setRefreshing] = useState(false);
   const items = useMemo(() => recordingList(onDevice, library), [onDevice, library]);
   const isConnected = link.phase === "connected";
+  const connectedNote = listProblem === null ? texts.noRecordingsHint : texts.problems[listProblem];
+  const emptyNote = isConnected ? connectedNote : texts.noRecordingsOffline;
   const canDownload =
     isConnected && recorder.phase === "idle" && missingRecordings(onDevice, library).length > 0;
 
@@ -47,10 +49,10 @@ export default function RecordingsScreen() {
         keyExtractor={(item) => String(item.sessionId)}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>{texts.noRecordings}</Text>
-            <Text style={styles.emptyText}>
-              {isConnected ? texts.noRecordingsHint : texts.noRecordingsOffline}
+            <Text style={styles.emptyTitle}>
+              {isConnected && listProblem !== null ? texts.noList : texts.noRecordings}
             </Text>
+            <Text style={styles.emptyText}>{emptyNote}</Text>
           </View>
         }
         ListHeaderComponent={<RecorderCard />}
