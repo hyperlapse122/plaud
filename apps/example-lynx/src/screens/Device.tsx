@@ -49,11 +49,7 @@ export function DeviceScreen() {
         note={status === null ? texts.deviceOffline : isLocked ? texts.stopRecordingFirst : null}
       >
         {status !== null && !isLocked ? (
-          <LinkRow
-            name={texts.name}
-            onTap={() => open({ screen: "rename" })}
-            value={status.name}
-          />
+          <LinkRow name={texts.name} onTap={() => open({ screen: "rename" })} value={status.name} />
         ) : (
           <ValueRow name={texts.name} value={status?.name ?? texts.unknown} />
         )}

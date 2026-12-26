@@ -1,10 +1,5 @@
 import { useCallback, useMemo } from "@lynx-js/react";
-import {
-  type RecordingItem,
-  missingRecordings,
-  percent,
-  recordingList,
-} from "@plaud/example-core";
+import { type RecordingItem, missingRecordings, percent, recordingList } from "@plaud/example-core";
 import { showProblem } from "../host/dialogs";
 import { texts, words } from "../texts";
 import { useApp, useAppState } from "../ui/AppProvider";
@@ -54,7 +49,12 @@ export function RecordingsScreen() {
 
   return (
     <Screen action={action} isList title={texts.recordings}>
-      <refresh bindstartrefresh={refresh} className="scroll" enable-refresh={isConnected} id="refresh">
+      <refresh
+        bindstartrefresh={refresh}
+        className="scroll"
+        enable-refresh={isConnected}
+        id="refresh"
+      >
         <refresh-header className="refresh-header">
           <Spinner />
           <Txt className="secondary">{words.refresh}</Txt>

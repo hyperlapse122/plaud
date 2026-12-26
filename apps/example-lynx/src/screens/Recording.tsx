@@ -73,9 +73,7 @@ function Details({ item }: { readonly item: RecordingItem }) {
           isBusy={download !== null}
           isDisabled={!isDeviceReady}
           label={
-            download
-              ? texts.downloading(percent(download.bytes, download.size))
-              : texts.downloadOne
+            download ? texts.downloading(percent(download.bytes, download.size)) : texts.downloadOne
           }
           look="filled"
           onTap={() => void model.startDownload([sessionId]).catch(showProblem)}

@@ -49,11 +49,7 @@ export function SignInScreen() {
         type={isPasswordShown ? "text" : "password"}
       />
       <Section>
-        <SwitchRow
-          isOn={isPasswordShown}
-          label={texts.showPassword}
-          onChange={setPasswordShown}
-        />
+        <SwitchRow isOn={isPasswordShown} label={texts.showPassword} onChange={setPasswordShown} />
       </Section>
       {problem !== null && <ProblemText>{problem}</ProblemText>}
       <Button

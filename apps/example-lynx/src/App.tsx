@@ -99,7 +99,10 @@ function Tabs() {
               <view className={isSelected ? "tab-icon tab-icon-selected" : "tab-icon"}>
                 <Icon color={isSelected ? "on-accent" : "secondary"} name={TABS[name]} />
               </view>
-              <Txt className={isSelected ? "tab-label tab-label-selected" : "tab-label"} maxLines={1}>
+              <Txt
+                className={isSelected ? "tab-label tab-label-selected" : "tab-label"}
+                maxLines={1}
+              >
                 {texts[name]}
               </Txt>
             </Control>

@@ -102,7 +102,11 @@ function RecordedTime() {
     <view>
       <Txt className="recorded-time">{clock(recordedMs(recorder, now) / 1000)}</Txt>
       <view className="recording-state">
-        <Icon color={isPaused ? "secondary" : "danger"} name={isPaused ? "pause" : "record"} size={18} />
+        <Icon
+          color={isPaused ? "secondary" : "danger"}
+          name={isPaused ? "pause" : "record"}
+          size={18}
+        />
         <Txt className="secondary">{state}</Txt>
       </view>
     </view>

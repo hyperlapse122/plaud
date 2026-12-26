@@ -1,10 +1,5 @@
 import { memo } from "@lynx-js/react";
-import {
-  type RecordingItem,
-  lengthText,
-  recordingDate,
-  recordingTime,
-} from "@plaud/example-core";
+import { type RecordingItem, lengthText, recordingDate, recordingTime } from "@plaud/example-core";
 import { language, texts } from "../texts";
 import { Control } from "./Control";
 import { Icon } from "./Icon";
