@@ -1,0 +1,56 @@
+name: Commit policy
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  conventional-commits:
+    name: Conventional Commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/setup@v3
+        with:
+          cache: true
+          install: false
+      - run: pnpm install --frozen-lockfile
+        env:
+          VP_GIT_HOOKS: "0"
+      - name: Check the pull request text and commit messages
+        shell: bash
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          status=0
+          if ! printf '%s\n' "$PR_TITLE" "$PR_BODY" | pnpm public-check --text; then
+            echo 'The pull request text has content that must not be public.'
+            status=1
+          fi
+          if ! printf '%s\n' "$PR_TITLE" | pnpm exec commitlint --strict; then
+            echo 'The pull request title must use Conventional Commits.'
+            status=1
+          fi
+
+          commits=$(git rev-list "$BASE_SHA..$HEAD_SHA")
+          for commit in $commits; do
+            message=$(git show -s --format=%B "$commit")
+            if ! printf '%s\n' "$message" | pnpm exec commitlint --strict; then
+              echo "Commit $commit must use Conventional Commits."
+              status=1
+            fi
+          done
+
+          if [ "$status" -ne 0 ]; then
+            echo 'Examples: fix: handle empty input | feat(api): add a health endpoint | feat(api)!: remove v1 routes'
+            exit "$status"
+          fi

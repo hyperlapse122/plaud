@@ -1,0 +1,30 @@
+{
+  "name": "plaud",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare": "vp config --no-agent",
+    "build": "node scripts/run.mjs build",
+    "build:packages": "pnpm --filter \"./packages/*\" run build",
+    "test": "node scripts/run.mjs test",
+    "test:scripts": "node --test scripts/*.test.mjs",
+    "lint": "vp lint --deny-warnings",
+    "format": "vp fmt",
+    "format:check": "vp fmt --check",
+    "check": "vp check --deny-warnings",
+    "public-check": "node --env-file-if-exists=.env.local scripts/public-check.mjs",
+    "clean": "node scripts/clean.mjs"
+  },
+  "devDependencies": {
+    "@changesets/cli": "3.2.0",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": "26.15.1",
+    "pnpm": "12.31.0"
+  },
+  "packageManager": "pnpm@12.31.0"
+}

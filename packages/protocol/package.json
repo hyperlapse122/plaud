@@ -1,0 +1,40 @@
+{
+  "name": "@hyperlapse122/plaud-protocol",
+  "version": "0.0.0",
+  "description": "Unofficial TypeScript client for the Bluetooth protocol of the Plaud Note Pro",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hyperlapse122/plaud.git",
+    "directory": "packages/protocol"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.js",
+    "./account": "./dist/account/index.js",
+    "./library": "./dist/library/index.js",
+    "./simulator": "./dist/simulator/index.js"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build",
+    "test": "vp test run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.5.0",
+    "@noble/hashes": "2.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

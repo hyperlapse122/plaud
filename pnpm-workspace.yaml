@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+catalog:
+  "@types/node": "^26.0.0"
+  typescript: "7.1.2"
+  vite-plus: "1.12.0"
