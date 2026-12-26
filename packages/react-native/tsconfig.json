@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "module": "NodeNext",
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["react-native"]
+  },
+  "include": ["src", "test"]
+}

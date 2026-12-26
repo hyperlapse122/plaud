@@ -4,9 +4,10 @@ Use a Plaud Note Pro from your own app: connect over Bluetooth, control recordin
 
 This project is unofficial. It is not affiliated with, endorsed by or supported by Plaud.
 
-| Package                                              | Use                                                                                         |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [`@hyperlapse122/plaud-protocol`](packages/protocol) | Protocol, recording library, account and a simulated device. Runs in each JavaScript engine |
+| Package                                                      | Use                                                                                         |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| [`@hyperlapse122/plaud-protocol`](packages/protocol)         | Protocol, recording library, account and a simulated device. Runs in each JavaScript engine |
+| [`@hyperlapse122/plaud-react-native`](packages/react-native) | Bluetooth and file access for React Native                                                  |
 
 ## Documentation
 
