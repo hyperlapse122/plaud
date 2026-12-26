@@ -91,7 +91,19 @@ export class BleBridge {
   private async pump(): Promise<never> {
     for (;;) {
       const events = (await this.call("nextEvents")) as BleEvent[];
-      for (const event of events) for (const listener of this.listeners) listener(event);
+      for (const event of events) this.deliver(event);
+    }
+  }
+
+  private deliver(event: BleEvent): void {
+    // A listener can add another one, which must not get an event from before its time.
+    for (const listener of Array.from(this.listeners)) {
+      if (!this.listeners.has(listener)) continue;
+      try {
+        listener(event);
+      } catch (error) {
+        console.error("a Bluetooth callback of the app failed:", error);
+      }
     }
   }
 }

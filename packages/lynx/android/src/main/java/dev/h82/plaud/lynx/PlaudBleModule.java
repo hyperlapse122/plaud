@@ -243,7 +243,12 @@ public final class PlaudBleModule extends LynxModule {
       }
     });
     connections.put(id, connection);
-    connection.open(context, device, timeoutMs, reply);
+    try {
+      connection.open(context, device, timeoutMs, reply);
+    } catch (RuntimeException error) {
+      connection.close();
+      throw error;
+    }
   }
 
   private void emit(JSONObject event) {

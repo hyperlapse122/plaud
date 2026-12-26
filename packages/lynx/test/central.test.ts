@@ -123,3 +123,37 @@ test("stays quiet after an own disconnect", async () => {
 test("explains a missing native module", () => {
   expect(() => new LynxBleCentral(undefined)).toThrow("Register it in the host app");
 });
+
+test("a connection from the callback of a lost one does not end with it", async () => {
+  const central = new LynxBleCentral(phone);
+  const first = await central.connect("A");
+  let second: ReturnType<typeof central.connect> | undefined;
+  await first.subscribe(
+    SERVICE,
+    NOTIFY,
+    () => undefined,
+    () => {
+      second = central.connect("A");
+    },
+  );
+  phone.emit({ type: "disconnected", id: "A", error: "out of range" });
+  await settle();
+  await (await second!).discover();
+  expect(phone.count("discover")).toBe(1);
+});
+
+test("events go on after a callback that throws", async () => {
+  const report = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const connection = await new LynxBleCentral(phone).connect("A");
+  const onValue = vi.fn(() => {
+    throw new Error("a mistake in the app");
+  });
+  await connection.subscribe(SERVICE, NOTIFY, onValue);
+  phone.emit({ type: "value", subscription: phone.subscription, data: "AwQ=" });
+  await settle();
+  phone.emit({ type: "value", subscription: phone.subscription, data: "AwQ=" });
+  await settle();
+  expect(onValue).toHaveBeenCalledTimes(2);
+  expect(report).toHaveBeenCalledTimes(2);
+  report.mockRestore();
+});
