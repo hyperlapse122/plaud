@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout } from "node:timers/promises";
 
 const REGISTRY = "https://npm.pkg.github.com";
 const folder = resolve(process.argv[2] ?? "");
@@ -43,7 +44,12 @@ for (const archive of archives) {
   const [, tag = "latest"] = /-([a-z]+)\./.exec(manifest.version) ?? [];
   const result = npm("publish", path, "--ignore-scripts", `--tag=${tag}`);
   if (result.status !== 0) throw new Error(result.stderr);
-  const stored = npm("view", spec, "dist.integrity", "--prefer-online").stdout.trim();
+  // The registry can need a moment until it lists a new version.
+  let stored = "";
+  for (let attempt = 0; attempt < 10 && stored === ""; attempt++) {
+    if (attempt > 0) await setTimeout(3000);
+    stored = npm("view", spec, "dist.integrity", "--prefer-online").stdout.trim();
+  }
   if (stored !== integrity)
     throw new Error(`${spec} has integrity ${stored}, expected ${integrity}`);
   console.log(`${spec} is published with tag ${tag}`);
