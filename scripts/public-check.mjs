@@ -83,7 +83,7 @@ function inspect(path, data) {
 
 function git(args, input) {
   const { status, stdout, stderr } = spawnSync("git", args, { input, maxBuffer: 2 ** 31 - 1 });
-  if (status !== 0) throw new Error(`git ${args[0]} failed: ${stderr}`);
+  if (status !== 0) throw new Error(`git ${args[0]} failed: ${stderr.toString()}`);
   return stdout;
 }
 

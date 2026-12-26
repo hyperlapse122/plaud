@@ -2,6 +2,9 @@ packages:
   - apps/*
   - packages/*
 
+allowBuilds:
+  "@parcel/watcher": false
+
 catalog:
   "@types/node": "^26.0.0"
   "@types/react": "^19.2.0"
