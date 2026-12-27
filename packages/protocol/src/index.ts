@@ -9,3 +9,4 @@ export * from "./keyExchange.js";
 export * from "./ogg.js";
 export * from "./radio.js";
 export * from "./session.js";
+export * from "./stream.js";
