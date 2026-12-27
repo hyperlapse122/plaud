@@ -74,6 +74,12 @@ export class RecordingActiveError extends Error {
   }
 }
 
+interface TransferSignal {
+  readonly aborted: boolean;
+  addEventListener(type: "abort", listener: () => void): void;
+  removeEventListener(type: "abort", listener: () => void): void;
+}
+
 interface Waiter {
   readonly accepts: (packet: Uint8Array) => boolean;
   /** Runs at once, before the next packet arrives. */
@@ -108,10 +114,12 @@ class Mailbox {
     accepts: Waiter["accepts"],
     timeoutMs: number,
     waitingFor: string,
+    signal?: TransferSignal,
   ): Promise<Uint8Array> {
+    if (signal?.aborted) throw new TransferAbortedError();
     const index = this.backlog.findIndex(accepts);
     if (index >= 0) return this.backlog.splice(index, 1)[0]!;
-    return this.nextNew(accepts, timeoutMs, waitingFor);
+    return this.nextNew(accepts, timeoutMs, waitingFor, {}, signal);
   }
 
   /** Waits for a packet that arrives after this call. A failed `sent` ends the wait. `onPacket` runs at the arrival. */
@@ -120,10 +128,12 @@ class Mailbox {
     timeoutMs: number,
     waitingFor: string,
     { sent, onPacket }: { sent?: () => Promise<void>; onPacket?: () => void } = {},
+    signal?: TransferSignal,
   ): Promise<Uint8Array> {
     if (this.closed) return Promise.reject(this.closed);
     return new Promise((resolve, reject) => {
       const fail = (error: unknown): void => {
+        signal?.removeEventListener("abort", abort);
         clearTimeout(timer);
         this.waiters.delete(waiter);
         reject(error as Error);
@@ -132,12 +142,15 @@ class Mailbox {
       const waiter: Waiter = {
         accepts,
         resolve: (packet) => {
+          signal?.removeEventListener("abort", abort);
           clearTimeout(timer);
           onPacket?.();
           resolve(packet);
         },
         reject: fail,
       };
+      const abort = () => fail(new TransferAbortedError());
+      signal?.addEventListener("abort", abort);
       this.waiters.add(waiter);
       sent?.().catch(fail);
     });
@@ -294,6 +307,7 @@ export class NoteProSession {
   async *readRecording(
     recording: SourceRecording,
     startOffset = 0,
+    signal?: TransferSignal,
   ): AsyncGenerator<RecordingChunk> {
     const previous = this.transfer;
     let release = (): void => {};
@@ -302,6 +316,7 @@ export class NoteProSession {
     });
     await previous;
     try {
+      if (signal?.aborted) throw new TransferAbortedError();
       const start = await this.request(
         DeviceCommands.startTransfer,
         [recording.sessionId, startOffset, recording.size],
@@ -314,7 +329,7 @@ export class NoteProSession {
         throw new Error(`the device refused to send the recording: status ${status}`);
       try {
         while (true) {
-          const packet = await this.nextFilePacket();
+          const packet = await this.nextFilePacket(signal);
           if (packet?.kind === "done" && packet.sessionId === recording.sessionId) break;
           if (packet?.kind === "end" && !packet.isComplete) throw new TransferAbortedError();
           if (packet?.kind === "data" && packet.sessionId === recording.sessionId) yield packet;
@@ -329,8 +344,8 @@ export class NoteProSession {
     }
   }
 
-  private async nextFilePacket(): Promise<FilePacket | null> {
-    return parseFilePacket(await this.mailbox.next(isFilePacket, 10000, "recording data"));
+  private async nextFilePacket(signal?: TransferSignal): Promise<FilePacket | null> {
+    return parseFilePacket(await this.mailbox.next(isFilePacket, 10000, "recording data", signal));
   }
 
   /** Moves a recording to the trash of the device. */
