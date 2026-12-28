@@ -5,6 +5,7 @@ import {
   buildKeyPackets,
   concatBytes,
   crc16,
+  encodeNoteProAdvertisement,
   encodeFilePacket,
   encodeFrame,
   eventAnswer,
@@ -181,6 +182,29 @@ describe("advertisement", () => {
     });
     expect(readNoteProAdvertisement(data(0))?.bound).toBe(false);
     expect(readNoteProAdvertisement(data(9))?.bound).toBeNull();
+  });
+
+  it("writes the documented layout", () => {
+    const device = {
+      serial: "8810000000000001",
+      projectCode: 883,
+      versionCode: 67585,
+      protocolVersion: 20,
+      bound: false,
+    };
+    expect(hexBytes(encodeNoteProAdvertisement(device))).toBe(
+      "5d00" +
+        "02" +
+        "7303" +
+        "04" +
+        "56" +
+        "010801" +
+        "08" +
+        "8810000000000001" +
+        "44140004" +
+        "0100",
+    );
+    expect(() => encodeNoteProAdvertisement({ ...device, serial: "88" })).toThrow(RangeError);
   });
 
   it("ignores other devices", () => {

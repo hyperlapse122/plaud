@@ -1,11 +1,11 @@
 ---
 name: verify
-description: Verify the Plaud React Native and Lynx example apps on Android and iOS physical phones.
+description: Verify the Plaud React Native example app on Android and iOS physical phones.
 ---
 
 # Mobile verification
 
-Run each app on each physical phone with a real Note Pro. Run only one Bluetooth client at a time. Use the simulator only as a separate diagnosis and never count it as physical proof.
+Run the app on each physical phone with a real Note Pro. Run only one Bluetooth client at a time. Use the simulator only as a separate diagnosis and never count it as physical proof.
 
 ## Doctor
 
@@ -16,24 +16,22 @@ node scripts/verification/mobile/verify.mjs doctor
 node scripts/verification/mobile/verify.mjs report
 ```
 
-The report lists untested features for all four combinations. Doctor checks tools, the presence of the account response key and the temporary automatic-download protection. It cannot establish signing, phone pairing, Bluetooth permission or target ownership. Check those on the actual device. The response key belongs in the ignored root `.env.local` or an environment variable. Never print it or capture the sign-in screen with credentials visible.
+The report lists untested features for both platforms. Doctor checks tools, the presence of the account response key and the temporary automatic-download protection. It cannot establish signing, phone pairing, Bluetooth permission or target ownership. Check those on the actual device. The response key belongs in the ignored root `.env.local` or an environment variable. Never print it or capture the sign-in screen with credentials visible.
 
 ## Launch
 
-The apps normally start automatic downloads when a device connects. Avoid copying existing recordings in verification builds:
+The app normally starts automatic downloads when a device connects. Avoid copying existing recordings in verification builds:
 
 ```sh
 node scripts/verification/mobile/verify.mjs safety-on
 pnpm install --frozen-lockfile
 node scripts/verification/mobile/verify.mjs build react-native-android
 node scripts/verification/mobile/verify.mjs build react-native-ios
-node scripts/verification/mobile/verify.mjs build lynx-android
-node scripts/verification/mobile/verify.mjs build lynx-ios
 ```
 
-Select only the requested build when testing one combination. The protection changes only the startup value and must remain in place while React Native Metro is serving the app. It does not change a stored preference. Do not enable automatic download during a test. For Lynx rebuild the bundle after enabling protection. Never reuse a bundle built before this step. Builds marked PASS show a build succeeded, not device installation or behavior.
+Select only the requested build when testing one platform. The protection changes only the startup value and must remain in place while React Native Metro is serving the app. It does not change a stored preference. Do not enable automatic download during a test. Never reuse a bundle built before this step. Builds marked PASS show a build succeeded, not device installation or behavior.
 
-Android APKs are at `apps/example-react-native/android/app/build/outputs/apk/debug/app-debug.apk` and `apps/example-lynx/android/app/build/outputs/apk/debug/app-debug.apk`. React Native debug builds require the project's Metro server:
+The Android APK is at `apps/example-react-native/android/app/build/outputs/apk/debug/app-debug.apk`. React Native debug builds require the project's Metro server:
 
 ```sh
 pnpm --filter @plaud/example-react-native start
@@ -63,7 +61,7 @@ If the helper reports an unexpected source, inspect the change rather than forci
 
 ## Automated screen checks
 
-Set PLAUD_DRIVER to the absolute executable path returned by device_open. For an explicitly authorized separate physical iOS session, use an executable wrapper pinned to the selected UDID and session. Never pass arbitrary shell text. Open the appropriate bundle first, dev.h82.plaud.example or dev.h82.plaud.example.lynx. On Android forward the Metro port with adb reverse tcp:8081 tcp:8081 and open plaudexample://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081 through the bound driver. Remove only a forward created by this run.
+Set PLAUD_DRIVER to the absolute executable path returned by device_open. For an explicitly authorized separate physical iOS session, use an executable wrapper pinned to the selected UDID and session. Never pass arbitrary shell text. Open dev.h82.plaud.example first. On Android forward the Metro port with adb reverse tcp:8081 tcp:8081 and open plaudexample://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081 through the bound driver. Remove only a forward created by this run.
 
 From an authenticated connected screen run:
 
@@ -72,10 +70,8 @@ scripts/verification/ui.mjs react-native-ios connection
 scripts/verification/ui.mjs react-native-ios device
 ```
 
-Choose the target names from the build commands. Select welcome before login, device on Device, recording on the idle Recordings screen, reconnect or disconnect on Device, and playback only on a newly downloaded test file. Check the new row after recording. If interrupted during recording, stop only that test via the visible Stop control. The helper stores allowlisted actions and observations in .verification/mobile. It cannot read every native view. When the accessibility tree is empty or reports an obscured target, verify the current screenshot before each tap. Lynx can expose offscreen controls with the same label as the active one. Never infer coordinates from an old screen. Cancel any destructive confirmation.
+Choose the target names from the build commands. Select welcome before login, device on Device, recording on the idle Recordings screen, reconnect or disconnect on Device, and playback only on a newly downloaded test file. Check the new row after recording. If interrupted during recording, stop only that test via the visible Stop control. The helper stores allowlisted actions and observations in .verification/mobile. It cannot read every native view. When the accessibility tree is empty or reports an obscured target, verify the current screenshot before each tap. Never infer coordinates from an old screen. Cancel any destructive confirmation.
 
-After Android builds run `scripts/verification/mobile/alignment.py` from the root with Python 3. It checks ARM64 ELF load alignment in both debug APKs. Inspect .verification/alignment.json. A nonzero result means a missing APK or an incompatible library. Check the physical OS warning and identify the providing AAR before upgrading. This check does not inspect ZIP alignment or prove runtime support.
+After Android builds run `scripts/verification/mobile/alignment.py` from the root with Python 3. It checks ARM64 ELF load alignment in the debug APK. Inspect .verification/alignment.json. A nonzero result means a missing APK or an incompatible library. Check the physical OS warning and identify the providing AAR before upgrading. This check does not inspect ZIP alignment or prove runtime support.
 
-Doctor also checks local physical Android and iPhone discovery and the presence of an Apple Development identity. A signed workspace build and installation remain separate checks. Signed outputs live under .verification/ios/{react-native,lynx}/Build/Products/Release-iphoneos. Use the bound driver's install command with the APK or .app path. Run the React Native server with `pnpm --filter @plaud/example-react-native exec expo start --clear --dev-client --localhost --port 8081` after rebuilding the SDK. Never distribute these builds.
-
-For Lynx Android alone run `python3 scripts/verification/mobile/alignment.py --app lynx` and inspect `.verification/alignment-lynx.json`. Also run `"$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 apps/example-lynx/android/app/build/outputs/apk/debug/app-debug.apk`. Record the target page size separately from both packaging checks.
+Doctor also checks local physical Android and iPhone discovery and the presence of an Apple Development identity. A signed workspace build and installation remain separate checks. Signed outputs live under .verification/ios/react-native/Build/Products/Release-iphoneos. Use the bound driver's install command with the APK or .app path. Run the React Native server with `pnpm --filter @plaud/example-react-native exec expo start --clear --dev-client --localhost --port 8081` after rebuilding the SDK. Never distribute these builds.

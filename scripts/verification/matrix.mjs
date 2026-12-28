@@ -1,13 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-const environments = [
-  "simulated",
-  "mac",
-  "react-native-android",
-  "react-native-ios",
-  "lynx-android",
-  "lynx-ios",
-];
+const environments = ["simulated", "mac", "react-native-android", "react-native-ios"];
 const states = ["PASS", "FAIL", "BLOCKED", "NOT TESTED", "N/A"];
 const rows = new Map();
 for (const path of process.argv.slice(2)) {

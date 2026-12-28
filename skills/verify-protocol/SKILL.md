@@ -17,9 +17,9 @@ Run `scripts/verification/protocol/run.mjs doctor`. It checks Node, pnpm and the
 
 ## Drive
 
-Run `scripts/verification/protocol/run.mjs run all` for all suites. To select one suite, replace `all` with `protocol`, `session`, `audio`, `library`, `account`, `base64`, or `recovery`. The feature index in [features/README.md](features/README.md) maps suites to assertions and gaps. The command returns nonzero when a selected suite fails. Fix the cause and repeat the same suite, then run `all` before reporting regression results.
+Run `scripts/verification/protocol/run.mjs run all` for all suites. To select one suite, replace `all` with `protocol`, `session`, `audio`, `library`, `account`, `base64`, `recovery`, or `emulator`. The feature index in [features/README.md](features/README.md) maps suites to assertions and gaps. The command returns nonzero when a selected suite fails. Fix the cause and repeat the same suite, then run `all` before reporting regression results.
 
-The recovery suite builds the protocol and tests the shared app model against a simulated radio. Restore the mobile verification patch first. The simulator and SDK share packet and command helpers. A simulated pass proves the behavior covered by assertions but cannot establish real-device compatibility. Fixed frames in `protocol.test.ts` are specified independently from the simulator and check selected documented layouts. They are not captured device traffic. Check actual Note Pro behavior separately.
+The emulator suite builds the protocol, web and emulator packages. It runs sessions over a WebSocket of this computer and starts the command line as a process of its own. The recovery suite builds the protocol and tests the shared app model against a simulated radio. Restore the mobile verification patch first. The simulator and SDK share packet and command helpers. A simulated pass proves the behavior covered by assertions but cannot establish real-device compatibility. Fixed frames in `protocol.test.ts` are specified independently from the simulator and check selected documented layouts. They are not captured device traffic. Check actual Note Pro behavior separately.
 
 ## Evidence
 
@@ -31,7 +31,7 @@ Read the failing suite log and assertion. Check the relevant test and protocol d
 
 ## Cleanup
 
-All test processes finish before the script returns. The simulator is in-process, and tests close their sessions or exit with the process. No external service is started. Keep the evidence directory intact. Remove only scratch files created by a test when investigating an interrupted run.
+All test processes finish before the script returns. The simulator is in-process, and tests close their sessions or exit with the process. The emulator suite listens on free ports of this computer and ends its processes. No external service is started. Keep the evidence directory intact. Remove only scratch files created by a test when investigating an interrupted run.
 
 ## Maintenance
 

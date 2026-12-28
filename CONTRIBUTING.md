@@ -11,7 +11,7 @@ pnpm build:packages
 
 | Command             | Description                                                                                          |
 | ------------------- | ---------------------------------------------------------------------------------------------------- |
-| `pnpm build`        | Build the packages and the example apps.                                                             |
+| `pnpm build`        | Build the packages and the example app.                                                              |
 | `pnpm check`        | Check formatting, lint rules and types. Build the packages first, because the apps use their output. |
 | `pnpm test`         | Run the tests of each package and app.                                                               |
 | `pnpm test:scripts` | Test the commit policy and the public content check.                                                 |

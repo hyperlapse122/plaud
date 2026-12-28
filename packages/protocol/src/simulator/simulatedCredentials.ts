@@ -1,3 +1,6 @@
+/** Not the serial number of a real device. */
+export const SIMULATED_SERIAL = "8810000000000001";
+
 /** Throwaway key pair, made for the simulator. It opens no real device and no real account. */
 export const SIMULATED_CREDENTIALS = {
   accountId: "simulated-account",

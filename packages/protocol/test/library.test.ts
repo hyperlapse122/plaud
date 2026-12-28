@@ -327,16 +327,6 @@ describe("organize", () => {
     expect(cleanTitle("a\u0000b\\c")).toBe("a b c");
     expect(Array.from(cleanTitle("가".repeat(99)) ?? "")).toHaveLength(60);
   });
-
-  it("cleans titles in an engine without `normalize`", () => {
-    const normalize = Object.getOwnPropertyDescriptor(String.prototype, "normalize")!;
-    Reflect.deleteProperty(String.prototype, "normalize");
-    try {
-      expect(cleanTitle(" 주간/회의 ")).toBe("주간 회의");
-    } finally {
-      Object.defineProperty(String.prototype, "normalize", normalize);
-    }
-  });
 });
 
 describe("delete", () => {

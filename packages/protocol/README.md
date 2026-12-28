@@ -33,4 +33,6 @@ console.log(library.recordings());
 await session.close();
 ```
 
+`SimulatedNotePro` also imitates the battery and the charger, refused recordings, a device without an owner and a transfer of the running recording. For a device in a process of its own, use [`@hyperlapse122/plaud-emulator`](https://github.com/hyperlapse122/plaud/tree/main/packages/emulator).
+
 The [documentation](https://github.com/hyperlapse122/plaud#documentation) describes the protocol, the files and the account.

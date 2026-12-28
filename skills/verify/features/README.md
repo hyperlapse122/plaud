@@ -1,6 +1,6 @@
 # Mobile feature map
 
-Run the same journey for React Native Android, React Native iOS, Lynx Android and Lynx iOS. A PASS requires a recorded action and resulting physical-device state. The helper accepts the feature key with `report <key>`.
+Run the same journey on Android and iOS. A PASS requires a recorded action and resulting physical-device state. The helper accepts the feature key with `report <key>`.
 
 | Feature     | User journey                                                                               | Pass criterion                                                         |
 | ----------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
@@ -23,4 +23,4 @@ Open the physical target with T3 device tools, launch the installed app and take
 
 ## Gotchas
 
-The examples require a response key and account login for a real device. A simulated run proves only the simulator. Downloads can include private recordings, so use the protection described in the skill and choose only a run-created item. A UI screenshot can contain a serial or account details and must be sanitized. Neither installation nor a generic unsigned build proves device behavior.
+The example app requires a response key and account login for a real device. A simulated run proves only the simulator. Downloads can include private recordings, so use the protection described in the skill and choose only a run-created item. A UI screenshot can contain a serial or account details and must be sanitized. Neither installation nor a generic unsigned build proves device behavior.

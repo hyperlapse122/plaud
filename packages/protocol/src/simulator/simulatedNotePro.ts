@@ -1,9 +1,6 @@
-import { PROTOCOL_VERSION } from "../advertisement.js";
-import { AUDIO_HEADER_SIZE, AUDIO_MAGIC, applyAudioCipher } from "../audio.js";
-import { base64ToBytes } from "../base64.js";
+import { PROTOCOL_VERSION, encodeNoteProAdvertisement } from "../advertisement.js";
 import {
   asciiBytes,
-  asciiString,
   concatBytes,
   readU16,
   readU32,
@@ -14,45 +11,76 @@ import {
   u8,
   utf8Decode,
 } from "../bytes.js";
-import {
-  DeviceCommands,
-  DevicePush,
-  type FilePacket,
-  Setting,
-  commandOf,
-  encodeFilePacket,
-  encodeFrame,
-  payloadOf,
-} from "../commands.js";
-import { crc16 } from "../crc.js";
+import { DeviceCommands, Setting } from "../commands.js";
 import type { BleConnection } from "../gatt.js";
-import {
-  KeyFrame,
-  SessionCipher,
-  buildKeyPackets,
-  parseKeyPacket,
-  sealSessionKeysForSimulator,
-} from "../keyExchange.js";
-import { encodeOggOpus } from "../ogg.js";
-import { rsaEncryptForSimulator } from "../rsa.js";
-import { SAMPLE_PACKETS_BASE64, SAMPLE_PACKET_SIZE } from "./sampleAudio.js";
-import { SIMULATED_CREDENTIALS } from "./simulatedCredentials.js";
+import { GrowingFile, type RecordingOwner, audioSize, recordingFile } from "./recordingFile.js";
+import { SIMULATED_CREDENTIALS, SIMULATED_SERIAL } from "./simulatedCredentials.js";
+import { SimulatedLink } from "./simulatedLink.js";
 
-const PACKETS_PER_SECOND = 50;
 const ENTRIES_PER_LIST_PACKET = 7;
-const FILE_PACKET_SIZE = 208;
-const FILE_PACKETS_PER_TURN = 16;
 const SETTING_WRITE = 2;
 const STOP_REASON_KEY = 1;
 const STOP_REASON_APP = 2;
+
+/** Why the device refuses to start or resume a recording. */
+export const StartRefusal = {
+  STORAGE_FULL: 1,
+  USB_DISK: 2,
+  MICROPHONE: 3,
+  BATTERY_EMPTY: 7,
+  UPDATING: 8,
+} as const;
+export type StartRefusal = (typeof StartRefusal)[keyof typeof StartRefusal];
+
+/** When the device leaves a phone that does not do its part. An absent value means never. */
+export interface SimulatedDeadlines {
+  /** From the connection to an accepted account. A Note Pro waits 15 seconds. */
+  readonly handshakeMs?: number;
+  /** From event 138 to its answer. The time of a Note Pro is not known. */
+  readonly answerMs?: number;
+}
+
+/** What happens in the device. It has no keys, account ids or audio. */
+export type SimulatorEvent =
+  | { readonly kind: "connected" }
+  | { readonly kind: "disconnected"; readonly reason: string }
+  /** A request of the phone. The length counts the payload. */
+  | { readonly kind: "command"; readonly id: number; readonly length: number }
+  /** A reply or an event of the device, other than recording data. */
+  | { readonly kind: "push"; readonly id: number; readonly length: number }
+  | {
+      readonly kind: "recording";
+      readonly state: "recording" | "paused" | "stopped";
+      readonly sessionId: number;
+    }
+  | {
+      readonly kind: "transfer";
+      readonly state: "started" | "completed" | "aborted";
+      readonly sessionId: number;
+    }
+  | { readonly kind: "battery"; readonly level: number; readonly charging: boolean };
+
 export interface SimulatedNoteProOptions {
+  /** The owner of a bound device. */
   readonly accountId?: string;
+  /** False for a device without an owner. The first account that connects becomes its owner. */
+  readonly bound?: boolean;
+  /** 16 digits. */
+  readonly serial?: string;
+  /** 881 or 883. */
+  readonly projectCode?: number;
+  /** The device knows this key from an earlier connection, so it asks no phone for one. */
+  readonly knownPublicKeyPem?: string;
   /** Length in seconds of each recording, oldest first. */
   readonly recordingSeconds?: readonly number[];
   readonly firmwareVersion?: number;
   readonly deviceName?: string;
   readonly batteryLevel?: number;
+  readonly charging?: boolean;
+  /** None by default. */
+  readonly deadlines?: SimulatedDeadlines;
   readonly now?: () => number;
+  readonly onEvent?: (event: SimulatorEvent) => void;
 }
 
 interface ActiveRecording {
@@ -61,52 +89,8 @@ interface ActiveRecording {
   recorded: number;
   /** Null while paused. */
   runningSince: number | null;
-}
-
-/** Stands in for the random numbers of the device. The simulator protects nothing. */
-function pseudoRandom(length: number, seed: number): Uint8Array {
-  let state = (seed * 2654435761) >>> 0 || 1;
-  return Uint8Array.from({ length }, () => {
-    state ^= state << 13;
-    state ^= state >>> 17;
-    state = (state ^ (state << 5)) >>> 0;
-    return state & 0xff;
-  });
-}
-
-function sampleAudio(seconds: number): Uint8Array {
-  const sample = base64ToBytes(SAMPLE_PACKETS_BASE64);
-  const count = sample.length / SAMPLE_PACKET_SIZE;
-  const packets = Array.from(
-    { length: Math.max(1, Math.round(seconds * PACKETS_PER_SECOND)) },
-    (_, index) => {
-      const start = (index % count) * SAMPLE_PACKET_SIZE;
-      return sample.subarray(start, start + SAMPLE_PACKET_SIZE);
-    },
-  );
-  return encodeOggOpus(packets);
-}
-
-/** Wraps audio as a Note Pro does: a 512-byte header with the RSA-wrapped key, then ChaCha20 over the rest. */
-function encryptRecording(
-  sessionId: number,
-  audio: Uint8Array,
-  account: string,
-  publicKeyPem: string,
-): Uint8Array {
-  const key = pseudoRandom(32, sessionId);
-  const file = new Uint8Array(AUDIO_HEADER_SIZE + audio.length);
-  file.set(asciiBytes(AUDIO_MAGIC));
-  file.set(concatBytes(u16(1), u16(AUDIO_HEADER_SIZE)), 0x08);
-  file.set(asciiBytes(account.slice(0, 32)), 0x10);
-  file.set(concatBytes(u16(1), u16(1), u16(1)), 0x30);
-  file.set(pseudoRandom(12, sessionId + 1), 0x84);
-  file.set(rsaEncryptForSimulator(key, publicKeyPem), 0x100);
-  file.set(u32(crc16(file.subarray(0x10, AUDIO_HEADER_SIZE))), 0x0c);
-  file.set(audio, AUDIO_HEADER_SIZE);
-  // The stream cipher is its own inverse.
-  file.set(applyAudioCipher(file, key), AUDIO_HEADER_SIZE);
-  return file;
+  /** The first phone that reads the running recording fixes its key. */
+  file: GrowingFile | null;
 }
 
 /**
@@ -127,23 +111,44 @@ export class SimulatedNotePro {
     number,
     { readonly seconds: number; file: Uint8Array | null }
   >();
-  private readonly accountId: string;
+  readonly serial: string;
+  /** @internal */
+  readonly deadlines: SimulatedDeadlines;
+  /** @internal */
+  readonly knownPublicKeyPem: string | null;
+  private readonly projectCode: number;
   private readonly firmwareVersion: number;
   private readonly now: () => number;
-  private publicKeyPem: string = SIMULATED_CREDENTIALS.publicKeyPem;
+  private readonly onEvent: ((event: SimulatorEvent) => void) | null;
+  /** Null for a device without an owner. */
+  private accountId: string | null;
+  private publicKeyPem: string;
   private active: ActiveRecording | null = null;
   private link: SimulatedLink | null = null;
+  private connections = 0;
+  private isCharging: boolean;
   name: string;
+  /** A change of this value sends nothing. Use `setBattery` for the event. */
   batteryLevel: number;
   /** The device gives no recording list while a computer uses its disk. */
   usbDisk = false;
   /** The device can send a packet of the recording list twice. */
   repeatListPackets = false;
+  /** The device refuses to start or resume a recording while this is set. */
+  startRefusal: StartRefusal | null = null;
 
   constructor(options: SimulatedNoteProOptions = {}) {
-    this.accountId = (options.accountId ?? SIMULATED_CREDENTIALS.accountId)
-      .padEnd(32, "0")
-      .slice(0, 32);
+    this.accountId =
+      options.bound === false
+        ? null
+        : (options.accountId ?? SIMULATED_CREDENTIALS.accountId).padEnd(32, "0").slice(0, 32);
+    this.serial = options.serial ?? SIMULATED_SERIAL;
+    this.projectCode = options.projectCode ?? 881;
+    this.knownPublicKeyPem = options.knownPublicKeyPem ?? null;
+    this.publicKeyPem = options.knownPublicKeyPem ?? SIMULATED_CREDENTIALS.publicKeyPem;
+    this.deadlines = options.deadlines ?? {};
+    this.onEvent = options.onEvent ?? null;
+    this.isCharging = options.charging ?? false;
     this.firmwareVersion = options.firmwareVersion ?? 67585;
     this.name = options.deviceName ?? "Plaud Note Pro";
     this.batteryLevel = options.batteryLevel ?? 82;
@@ -156,15 +161,59 @@ export class SimulatedNotePro {
         file: null,
       });
     });
+    // Rejects a wrong serial number here, and not at the first scan.
+    this.advertisement();
   }
 
   get sessionIds(): number[] {
     return [...this.recordings.keys()].sort((a, b) => a - b);
   }
 
+  /** The recording that runs or is paused. */
+  get recording(): {
+    readonly sessionId: number;
+    readonly state: "recording" | "paused";
+    readonly seconds: number;
+  } | null {
+    const { active } = this;
+    return (
+      active && {
+        sessionId: active.sessionId,
+        state: active.runningSince === null ? "paused" : "recording",
+        seconds: this.seconds(active),
+      }
+    );
+  }
+
+  get isBound(): boolean {
+    return this.accountId !== null;
+  }
+
+  get charging(): boolean {
+    return this.isCharging;
+  }
+
+  /** `open` when the device accepted the account of the phone. */
+  get connection(): "none" | "connected" | "open" {
+    return this.link === null ? "none" : this.link.isOpen ? "open" : "connected";
+  }
+
+  /** The manufacturer data with the company id, or null while a phone is connected. */
+  advertisement(): Uint8Array | null {
+    if (this.link) return null;
+    return encodeNoteProAdvertisement({
+      serial: this.serial,
+      projectCode: this.projectCode,
+      versionCode: this.firmwareVersion,
+      protocolVersion: PROTOCOL_VERSION,
+      bound: this.isBound,
+    });
+  }
+
   connect(): BleConnection {
     this.link?.drop("another phone connected");
-    this.link = new SimulatedLink(this);
+    this.link = new SimulatedLink(this, ++this.connections);
+    this.report({ kind: "connected" });
     return this.link;
   }
 
@@ -173,10 +222,22 @@ export class SimulatedNotePro {
     this.link?.drop("the device went out of range");
   }
 
+  /** Drops the link and saves an active recording. */
+  restart(): void {
+    this.link?.drop("the device restarted");
+    if (this.active) this.stopRecording(STOP_REASON_KEY);
+  }
+
+  /** @internal */
+  report(event: SimulatorEvent): void {
+    this.onEvent?.(event);
+  }
+
   /** @internal A running recording survives a lost link, but a paused one ends. */
-  linkLost(link: BleConnection): void {
+  linkLost(link: BleConnection, reason: string): void {
     if (this.link !== link) return;
     this.link = null;
+    this.report({ kind: "disconnected", reason });
     if (this.active?.runningSince === null) this.stopRecording(STOP_REASON_APP);
   }
 
@@ -186,22 +247,48 @@ export class SimulatedNotePro {
     else this.startRecording();
   }
 
+  /** Pauses on the device. Without an active recording nothing happens. */
+  pause(): void {
+    if (this.active?.runningSince != null)
+      this.pauseRecording(DeviceCommands.pauseRecording.request, this.active.sessionId);
+  }
+
+  /** Resumes on the device. Without a paused recording nothing happens. */
+  resume(): void {
+    if (this.active?.runningSince === null)
+      this.resumeRecording(DeviceCommands.resumeRecording.request, this.active.sessionId);
+  }
+
+  setBattery(level: number): void {
+    if (level === this.batteryLevel) return;
+    this.batteryLevel = level;
+    this.batteryChanged();
+  }
+
+  setCharging(charging: boolean): void {
+    if (charging === this.isCharging) return;
+    this.isCharging = charging;
+    this.batteryChanged();
+  }
+
+  /** Stores a finished recording and returns its session id. It ends now when no start is given. */
+  addRecording(seconds: number, startedAt = Math.floor(this.now() / 1000 - seconds)): number {
+    const sessionId = this.freeSessionId(startedAt);
+    this.recordings.set(sessionId, { seconds, file: null });
+    return sessionId;
+  }
+
   /** The original file of a recording, as the device stores it. */
   file(sessionId: number): Uint8Array | null {
     const recording = this.recordings.get(sessionId);
     if (!recording) return null;
-    recording.file ??= encryptRecording(
-      sessionId,
-      sampleAudio(recording.seconds),
-      this.accountId,
-      this.publicKeyPem,
-    );
+    recording.file ??= recordingFile(sessionId, recording.seconds, this.owner());
     return recording.file;
   }
 
   /** @internal */
   acceptPhone(accountId: string, publicKeyPem: string): boolean {
-    if (accountId !== this.accountId) return false;
+    if (accountId !== (this.accountId ??= accountId)) return false;
     this.publicKeyPem = publicKeyPem;
     return true;
   }
@@ -234,7 +321,7 @@ export class SimulatedNotePro {
         return answer(command, u16(type), u32(this.settings.get(type) ?? 0xffffffff));
       }
       case DeviceCommands.getBattery.request:
-        return answer(command, u8(0), u8(this.batteryLevel));
+        return this.pushBattery();
       case DeviceCommands.startRecording.request:
         return this.startRecording();
       case DeviceCommands.pauseRecording.request:
@@ -271,6 +358,9 @@ export class SimulatedNotePro {
         return answer(command, DeviceCommands.setDeviceName.encode(this.name));
       case DeviceCommands.setUsbDisk.request:
         return answer(command, payload.slice(0, 1));
+      case DeviceCommands.resetFindMy.request:
+        this.settings.set(Setting.FIND_MY, 0);
+        return this.restart();
       default:
         return undefined;
     }
@@ -288,7 +378,28 @@ export class SimulatedNotePro {
   }
 
   private position(recording: ActiveRecording): number {
-    return Math.round(this.seconds(recording) * PACKETS_PER_SECOND) * SAMPLE_PACKET_SIZE;
+    return audioSize(this.seconds(recording));
+  }
+
+  private owner(): RecordingOwner {
+    return { accountId: this.accountId ?? "", publicKeyPem: this.publicKeyPem };
+  }
+
+  /** Two recordings never have the same id. */
+  private freeSessionId(startedAt: number): number {
+    let sessionId = startedAt;
+    while (this.recordings.has(sessionId) || this.active?.sessionId === sessionId) sessionId++;
+    return sessionId;
+  }
+
+  private batteryChanged(): void {
+    this.report({ kind: "battery", level: this.batteryLevel, charging: this.isCharging });
+    this.pushBattery();
+  }
+
+  private pushBattery(): void {
+    const { batteryLevel: level, isCharging: charging } = this;
+    this.link?.push(DeviceCommands.getBattery.response, u8(charging ? 1 : 0), u8(level));
   }
 
   private state(): Uint8Array {
@@ -301,11 +412,15 @@ export class SimulatedNotePro {
   }
 
   private startRecording(): void {
-    const status = this.usbDisk ? 2 : this.active ? 4 : 0;
+    const status = this.usbDisk
+      ? StartRefusal.USB_DISK
+      : this.active
+        ? 4
+        : (this.startRefusal ?? 0);
     if (status === 0) {
-      let sessionId = Math.floor(this.now() / 1000);
-      while (this.recordings.has(sessionId)) sessionId++;
-      this.active = { sessionId, recorded: 0, runningSince: this.now() };
+      const sessionId = this.freeSessionId(Math.floor(this.now() / 1000));
+      this.active = { sessionId, recorded: 0, runningSince: this.now(), file: null };
+      this.report({ kind: "recording", state: "recording", sessionId });
     }
     this.link?.stopFile();
     this.link?.push(
@@ -326,6 +441,8 @@ export class SimulatedNotePro {
     else {
       active.recorded = this.seconds(active);
       active.runningSince = null;
+      this.report({ kind: "recording", state: "paused", sessionId });
+      this.link?.stopGrowingFile();
     }
     this.link?.push(
       command,
@@ -338,13 +455,17 @@ export class SimulatedNotePro {
 
   private resumeRecording(command: number, sessionId: number): void {
     const active = this.active;
-    const canResume = active?.sessionId === sessionId && active.runningSince === null;
-    if (canResume) active.runningSince = this.now();
+    const isPaused = active?.sessionId === sessionId && active.runningSince === null;
+    const status = isPaused ? (this.startRefusal ?? 0) : 6;
+    if (isPaused && status === 0) {
+      active.runningSince = this.now();
+      this.report({ kind: "recording", state: "recording", sessionId });
+    }
     this.link?.push(
       command,
       u32(sessionId),
       u32(active ? this.position(active) : 0),
-      u8(canResume ? 0 : 6),
+      u8(status),
       u8(1),
     );
   }
@@ -361,7 +482,12 @@ export class SimulatedNotePro {
         u8(0),
         u32(0),
       );
-    this.recordings.set(active.sessionId, { seconds: this.seconds(active), file: null });
+    const seconds = this.seconds(active);
+    this.recordings.set(active.sessionId, {
+      seconds,
+      file: active.file?.finish(seconds) ?? null,
+    });
+    this.report({ kind: "recording", state: "stopped", sessionId: active.sessionId });
     const size = this.file(active.sessionId)?.length ?? 0;
     this.link?.push(
       DeviceCommands.stopRecording.request,
@@ -388,158 +514,21 @@ export class SimulatedNotePro {
 
   private sendFile(command: number, payload: Uint8Array): void {
     const sessionId = readU32(payload, 0);
-    const file = this.file(sessionId);
-    this.link?.push(command, u32(sessionId), u8(file ? 0 : 2));
-    if (file)
-      this.link?.startFile(
+    const start = readU32(payload, 4);
+    const end = readU32(payload, 8);
+    const active = this.active?.sessionId === sessionId ? this.active : null;
+    const file = active ? null : this.file(sessionId);
+    this.link?.push(command, u32(sessionId), u8(active || file ? 0 : 2));
+    if (active) {
+      const growing = (active.file ??= new GrowingFile(sessionId, this.owner()));
+      const read = (): Uint8Array => growing.read(this.seconds(active));
+      this.link?.startFile({ sessionId, start, end: end || Infinity, read });
+    } else if (file)
+      this.link?.startFile({
         sessionId,
-        file,
-        readU32(payload, 4),
-        readU32(payload, 8) || file.length,
-      );
-  }
-}
-
-class SimulatedLink implements BleConnection {
-  private onValue: ((data: Uint8Array) => void) | null = null;
-  private onError: ((error: Error) => void) | null = null;
-  private readonly signature: Uint8Array[] = [];
-  private readonly publicKey: Uint8Array[] = [];
-  private cipher: SessionCipher | null = null;
-  private phoneKeyPem = "";
-  private authenticated = false;
-  private closed = false;
-  private transfer = 0;
-  private sending = false;
-
-  constructor(private readonly device: SimulatedNotePro) {}
-
-  async discover(): Promise<void> {}
-
-  async requestMtu(mtu: number): Promise<number> {
-    return mtu;
-  }
-
-  async subscribe(
-    _service: string,
-    _characteristic: string,
-    onValue: (data: Uint8Array) => void,
-    onError?: (error: Error) => void,
-  ): Promise<() => Promise<void>> {
-    this.onValue = onValue;
-    this.onError = onError ?? null;
-    return async () => {
-      this.onValue = null;
-      this.onError = null;
-    };
-  }
-
-  async writeCharacteristic(
-    _service: string,
-    _characteristic: string,
-    data: Uint8Array,
-  ): Promise<void> {
-    if (this.closed) throw new Error("the link is closed");
-    if (this.cipher) this.receiveFrame(this.cipher.open(data));
-    else this.receiveKeyPacket(data);
-  }
-
-  async disconnect(): Promise<void> {
-    if (this.closed) return;
-    this.closed = true;
-    this.device.linkLost(this);
-  }
-
-  drop(reason: string): void {
-    if (this.closed) return;
-    this.closed = true;
-    this.device.linkLost(this);
-    this.onError?.(new Error(reason));
-  }
-
-  push(command: number, ...payload: Uint8Array[]): void {
-    this.sendFrame(encodeFrame(command, concatBytes(...payload)));
-  }
-
-  stopFile(): void {
-    if (!this.sending) return;
-    this.sending = false;
-    this.transfer++;
-    this.sendFilePacket({ kind: "end", isComplete: false });
-  }
-
-  sendFilePacket(packet: FilePacket): void {
-    this.sendFrame(encodeFilePacket(packet));
-  }
-
-  startFile(sessionId: number, file: Uint8Array, start: number, end: number): void {
-    const transfer = ++this.transfer;
-    this.sending = true;
-    let offset = start;
-    const sendSome = (): void => {
-      for (let count = 0; count < FILE_PACKETS_PER_TURN; count++) {
-        if (this.closed || transfer !== this.transfer) return;
-        if (offset >= end) {
-          this.sending = false;
-          this.sendFilePacket({ kind: "end", isComplete: true });
-          this.sendFilePacket({ kind: "done", sessionId });
-          return;
-        }
-        const data = file.subarray(offset, Math.min(offset + FILE_PACKET_SIZE, end));
-        this.sendFilePacket({ kind: "data", sessionId, offset, data });
-        offset += data.length;
-      }
-      setTimeout(sendSome, 0);
-    };
-    setTimeout(sendSome, 0);
-  }
-
-  private notify(data: Uint8Array): void {
-    if (!this.closed) this.onValue?.(data);
-  }
-
-  private sendFrame(frame: Uint8Array): void {
-    if (this.cipher && this.authenticated) this.notify(this.cipher.seal(frame));
-  }
-
-  private receiveKeyPacket(packet: Uint8Array): void {
-    const { type, total, index, data } = parseKeyPacket(packet);
-    const parts = type === KeyFrame.SIGNATURE ? this.signature : this.publicKey;
-    parts[index] = data;
-    if (parts.filter(Boolean).length < total) return;
-    if (type === KeyFrame.SIGNATURE)
-      this.notify(concatBytes(u16(KeyFrame.SIGNATURE_ACCEPTED), u8(0)));
-    else this.sendSessionKeys(utf8Decode(concatBytes(...parts)));
-  }
-
-  private sendSessionKeys(publicKeyPem: string): void {
-    const random = pseudoRandom(56, this.device.sessionIds.length + 7);
-    const keys = {
-      key: random.slice(0, 32),
-      nonce: random.slice(32, 44),
-      aad: random.slice(44, 56),
-    };
-    this.phoneKeyPem = publicKeyPem;
-    for (const packet of buildKeyPackets(
-      KeyFrame.KEYS,
-      sealSessionKeysForSimulator(keys, publicKeyPem),
-    ))
-      this.notify(packet);
-    this.cipher = new SessionCipher(keys);
-  }
-
-  private receiveFrame(frame: Uint8Array): void {
-    const command = commandOf(frame);
-    const payload = payloadOf(frame);
-    if (command === DeviceCommands.handshake.request) {
-      // The device stays silent for a wrong account.
-      if (!this.device.acceptPhone(asciiString(payload, 3, payload.length), this.phoneKeyPem))
-        return;
-      this.authenticated = true;
-      this.push(command, this.device.handshakeReply());
-      this.push(DevicePush.FEATURES, u32(0x1ff));
-      return;
-    }
-    if (this.authenticated && command !== null) this.device.execute(command, payload);
+        start,
+        end: Math.min(end || file.length, file.length),
+        read: () => file,
+      });
   }
 }
