@@ -356,6 +356,31 @@ importers:
         specifier: 'catalog:'
         version: 7.1.2
 
+  packages/emulator:
+    dependencies:
+      '@hyperlapse122/plaud-protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      ws:
+        specifier: ^8.23.4
+        version: 8.23.4
+    devDependencies:
+      '@hyperlapse122/plaud-web':
+        specifier: workspace:*
+        version: link:../web
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.12.0(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@26.1.0(supports-color@8.1.1))(terser@5.51.4)(typescript@7.1.2)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1)
+
   packages/protocol:
     dependencies:
       '@noble/ciphers':
@@ -2433,6 +2458,9 @@ packages:
 
   '@types/ws@7.4.7':
     resolution: {integrity: sha512-JQbbmxZTZehdc2iszGKs5oC3NFnjeay7mtAWrdt7qNtAVK0g19muApzAy4bm9byz79xa2ZnO/BOBC2R8RC5Lww==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@types/yargs-parser@21.0.3':
     resolution: {integrity: sha512-I4q9QU9MQv4oEOz4tAHJtNz1cwuLxn2F3xcc2iV5WdqLPpUnj30aUuxt1mAxYTG+oe8CZMV/+6rU4S4gRDzqtQ==}
@@ -8172,6 +8200,10 @@ snapshots:
   '@types/tough-cookie@4.0.5': {}
 
   '@types/ws@7.4.7':
+    dependencies:
+      '@types/node': 26.6.12
+
+  '@types/ws@8.18.2':
     dependencies:
       '@types/node': 26.6.12
 

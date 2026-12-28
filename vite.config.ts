@@ -25,6 +25,18 @@ export default defineConfig({
         files: ["apps/**/*.tsx"],
         rules: { "typescript/unbound-method": "off" },
       },
+      {
+        // These files also run in React Native and in browsers.
+        files: ["packages/emulator/src/{client,wire}.ts"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [{ group: ["node:*", "ws"], message: "Not in browsers and React Native." }],
+            },
+          ],
+        },
+      },
     ],
     options: {
       typeAware: true,

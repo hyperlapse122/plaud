@@ -5,21 +5,30 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const PROTOCOL = "@hyperlapse122/plaud-protocol";
 const suites = {
-  protocol: "test/protocol.test.ts",
-  session: "test/session.test.ts",
-  audio: "test/audio.test.ts",
-  library: "test/library.test.ts",
-  account: "test/account.test.ts",
-  base64: "test/base64.test.ts",
-  recovery: "test/appModel.test.ts",
+  protocol: { workspace: PROTOCOL, tests: ["test/protocol.test.ts"] },
+  session: { workspace: PROTOCOL, tests: ["test/session.test.ts", "test/simulator.test.ts"] },
+  audio: { workspace: PROTOCOL, tests: ["test/audio.test.ts"] },
+  library: { workspace: PROTOCOL, tests: ["test/library.test.ts"] },
+  account: { workspace: PROTOCOL, tests: ["test/account.test.ts"] },
+  base64: { workspace: PROTOCOL, tests: ["test/base64.test.ts"] },
+  // The builds that the tests import.
+  recovery: {
+    workspace: "@plaud/example-core",
+    tests: ["test/appModel.test.ts"],
+    builds: [PROTOCOL],
+  },
+  emulator: {
+    workspace: "@hyperlapse122/plaud-emulator",
+    tests: ["test"],
+    builds: [PROTOCOL, "@hyperlapse122/plaud-web", "@hyperlapse122/plaud-emulator"],
+  },
 };
 
 const [action = "run", feature = "all"] = process.argv.slice(2);
 if (!["doctor", "run"].includes(action) || (feature !== "all" && !Object.hasOwn(suites, feature))) {
-  console.error(
-    "Usage: run.mjs [doctor|run] [all|protocol|session|audio|library|account|base64|recovery]",
-  );
+  console.error(`Usage: run.mjs [doctor|run] [all|${Object.keys(suites).join("|")}]`);
   process.exit(2);
 }
 const check = spawnSync("pnpm", ["--version"], { cwd: root, encoding: "utf8" });
@@ -30,11 +39,10 @@ if (check.status !== 0) {
   process.exit(1);
 }
 if (action === "doctor") {
-  const dependencyCheck = spawnSync(
-    "pnpm",
-    ["--filter", "@hyperlapse122/plaud-protocol", "exec", "vp", "--version"],
-    { cwd: root, encoding: "utf8" },
-  );
+  const dependencyCheck = spawnSync("pnpm", ["--filter", PROTOCOL, "exec", "vp", "--version"], {
+    cwd: root,
+    encoding: "utf8",
+  });
   if (dependencyCheck.status !== 0) {
     console.error("Protocol dependencies are unavailable. Run pnpm install --frozen-lockfile.");
     process.exit(1);
@@ -50,27 +58,18 @@ const evidence = resolve(
   new Date().toISOString().replaceAll(":", "-"),
 );
 mkdirSync(evidence, { recursive: true });
-if (selected.includes("recovery")) {
-  const build = spawnSync("pnpm", ["--dir", "packages/protocol", "build"], {
+for (const workspace of new Set(selected.flatMap((name) => suites[name].builds ?? []))) {
+  const build = spawnSync("pnpm", ["--filter", workspace, "run", "build"], {
     cwd: root,
     stdio: "inherit",
   });
-  if (build.status !== 0)
-    throw new Error("Build the protocol before exercising the shared app model.");
+  if (build.status !== 0) throw new Error(`Build ${workspace} before its tests.`);
 }
 const results = [];
 for (const name of selected) {
   const run = spawnSync(
     "pnpm",
-    [
-      "--filter",
-      name === "recovery" ? "@plaud/example-core" : "@hyperlapse122/plaud-protocol",
-      "exec",
-      "vp",
-      "test",
-      "run",
-      suites[name],
-    ],
+    ["--filter", suites[name].workspace, "exec", "vp", "test", "run", ...suites[name].tests],
     {
       cwd: root,
       encoding: "utf8",
