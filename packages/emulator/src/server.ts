@@ -68,8 +68,14 @@ function createTokenCheck(token: string): (request: IncomingMessage, url: URL) =
   };
 }
 
-/** The host of a request plays no part, because the token alone opens the emulator. */
-const urlOf = (request: IncomingMessage): URL => new URL(request.url ?? "/", `http://${LOOPBACK}`);
+/**
+ * The host of a request plays no part, because the token alone opens the emulator. A target that is no URL, such as
+ * `//`, counts as `/`, which has no endpoint.
+ */
+function urlOf({ url = "/" }: IncomingMessage): URL {
+  const base = `http://${LOOPBACK}`;
+  return new URL(URL.canParse(url, base) ? url : "/", base);
+}
 
 async function readBody(request: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -159,7 +165,10 @@ const ROUTES = new Map<string, Route>([
 ]);
 
 function refuseUpgrade(socket: Duplex, status: string): void {
-  socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  // The server does not track this socket any more, so a client that keeps it open would hold up the end.
+  socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () =>
+    socket.destroy(),
+  );
 }
 
 /** Some systems let two servers use one port when their addresses differ, so a free address proves nothing. */
@@ -199,7 +208,8 @@ export async function startEmulator(options: StartEmulatorOptions = {}): Promise
   const {
     port: wantedPort,
     lan: isLan = false,
-    token = randomBytes(24).toString("base64url"),
+    // Hex, because a token that starts with `-` looks like an option on the command line.
+    token = randomBytes(24).toString("hex"),
     ...deviceOptions
   } = options;
   if (token.length < MIN_TOKEN_LENGTH)

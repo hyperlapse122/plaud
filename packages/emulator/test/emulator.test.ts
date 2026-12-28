@@ -1,3 +1,6 @@
+import { once } from "node:events";
+import { request } from "node:http";
+import { connect as openSocket } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   AccountRejectedError,
@@ -311,6 +314,38 @@ describe("the HTTP API", () => {
       });
       expect(problem).toBe("bluetoothOff");
     });
+  });
+
+  it("refuses a request without a usable path and keeps running", async () => {
+    await withEmulator({}, async (running) => {
+      for (const headers of [{}, { connection: "Upgrade", upgrade: "websocket" }]) {
+        const status = await new Promise((resolve, reject) => {
+          request({ host: "127.0.0.1", port: running.port, path: "//", headers }, (response) => {
+            response.resume();
+            resolve(response.statusCode);
+          })
+            .on("error", reject)
+            .end();
+        });
+        expect(status).toBe(401);
+      }
+      await (await openSession(running)).close();
+    });
+  });
+
+  it("closes while a refused client keeps its socket open", async () => {
+    const running = await startEmulator({ port: 0 });
+    const socket = openSocket({ host: "127.0.0.1", port: running.port, allowHalfOpen: true });
+    socket.on("error", () => undefined);
+    socket.write(
+      "GET /gatt HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n",
+    );
+    try {
+      expect(String((await once(socket, "data"))[0])).toContain("401");
+      await running.close();
+    } finally {
+      socket.destroy();
+    }
   });
 
   it("runs commands and shows their effect", async () => {
