@@ -18,7 +18,7 @@ const features = [
   "recovery",
   "lifecycle",
 ];
-const platforms = ["react-native-android", "react-native-ios", "lynx-android", "lynx-ios"];
+const platforms = ["react-native-android", "react-native-ios"];
 const [action = "doctor", arg] = process.argv.slice(2);
 
 function safety(enable) {
@@ -119,31 +119,26 @@ try {
     if (!platforms.includes(arg)) throw new Error("Choose a supported platform");
     if (!readFileSync(model, "utf8").includes(safe))
       throw new Error("Run safety-on before building for real devices");
-    const lynx = arg.startsWith("lynx");
     const android = arg.endsWith("android");
-    const app = lynx ? "example-lynx" : "example-react-native";
+    const app = resolve(root, "apps/example-react-native");
     const run = (command, args, cwd = root) => {
       const result = spawnSync(command, args, { cwd, stdio: "inherit" });
       if (result.status !== 0)
         throw new Error(`${command} failed with exit status ${result.status}`);
     };
     run("pnpm", ["build:packages"]);
-    if (lynx) run("pnpm", ["--filter", "@plaud/example-lynx", "build"]);
-    else
-      run("pnpm", [
-        "--filter",
-        "@plaud/example-react-native",
-        "exec",
-        "expo",
-        "prebuild",
-        "--no-install",
-      ]);
-    if (android) run("./gradlew", [":app:assembleDebug"], resolve(root, "apps", app, "android"));
+    run("pnpm", [
+      "--filter",
+      "@plaud/example-react-native",
+      "exec",
+      "expo",
+      "prebuild",
+      "--no-install",
+    ]);
+    if (android) run("./gradlew", [":app:assembleDebug"], resolve(app, "android"));
     else {
-      const ios = resolve(root, "apps", app, "ios");
-      if (lynx) run("xcodegen", ["generate"], ios);
+      const ios = resolve(app, "ios");
       run("pod", ["install"], ios);
-      const project = lynx ? "PlaudExampleLynx" : "PlaudExample";
       const team = process.env.PLAUD_IOS_TEAM;
       const device = process.env.PLAUD_IOS_UDID;
       if (Boolean(team) !== Boolean(device))
@@ -168,11 +163,11 @@ try {
         "xcodebuild",
         [
           "-workspace",
-          `${project}.xcworkspace`,
+          "PlaudExample.xcworkspace",
           "-scheme",
-          project,
+          "PlaudExample",
           "-derivedDataPath",
-          resolve(root, ".verification", "ios", lynx ? "lynx" : "react-native"),
+          resolve(root, ".verification", "ios", "react-native"),
           ...options,
           "build",
         ],

@@ -6,7 +6,7 @@ const [platform, feature] = process.argv.slice(2);
 const driver = process.env.PLAUD_DRIVER;
 if (
   !driver ||
-  !/^(react-native|lynx)-(android|ios)$/.test(platform) ||
+  !/^react-native-(android|ios)$/.test(platform) ||
   !["welcome", "connection", "device", "recording", "disconnect", "reconnect", "playback"].includes(
     feature,
   )
@@ -34,12 +34,7 @@ async function wait(test, label, interactive = false) {
   do {
     const snapshot =
       platform.endsWith("ios") || interactive ? execute("snapshot", "-i") : execute("snapshot");
-    if (
-      !snapshot
-        .split("\n")
-        .includes("App: dev.h82.plaud.example" + (platform.startsWith("lynx") ? ".lynx" : ""))
-    )
-      throw new Error("target");
+    if (!snapshot.split("\n").includes("App: dev.h82.plaud.example")) throw new Error("target");
     const found = test(snapshot);
     if (found) {
       observations.push(label);

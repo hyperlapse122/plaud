@@ -2,27 +2,27 @@
 
 Run the skills from the checkout root. Read each feature map before driving the target. P means a software oracle exists or can be built. B means a Mac can observe the device directly. Each mobile column means a physical build can exercise the feature. A dash marks an absent surface. These are capabilities, not results.
 
-| Behavior and wire IDs                                   | P         | B         | RN Android | RN iOS   | Lynx Android | Lynx iOS |
-| ------------------------------------------------------- | --------- | --------- | ---------- | -------- | ------------ | -------- |
-| Manufacturer data, projects 881/883, v20 filter         | yes       | yes       | yes        | yes      | yes          | yes      |
-| Bluetooth permission, GATT, native lifecycle            | -         | yes       | yes        | yes      | yes          | yes      |
-| Account region, key pair, signature, registration check | mock      | signature | yes        | yes      | yes          | yes      |
-| New binding, sign-out, forget, Find My reset 128        | fake only | excluded  | excluded   | excluded | excluded     | excluded |
-| Exchange, handshake 1, clock 4, state 3                 | yes       | yes       | yes        | yes      | yes          | yes      |
-| Battery 9, storage 6, name 108                          | yes       | yes       | yes        | yes      | yes          | yes      |
-| Setting 8, battery mode 32, beacon 49, Find My 27       | yes       | read      | yes        | yes      | yes          | yes      |
-| USB 103, rename 107, firmware lookup                    | yes       | -         | yes        | yes      | yes          | yes      |
-| Record 20, pause 21, resume 22, stop 23                 | yes       | yes       | yes        | yes      | yes          | yes      |
-| Push 9, 20–23, keepalive 138, event 19                  | synthetic | observe   | indirect   | indirect | indirect     | indirect |
-| List 26, range 28, end 29, cancel 29/30                 | yes       | yes       | yes        | yes      | yes          | yes      |
-| Device trash 30/31, local trash and purge               | fake only | excluded  | excluded   | excluded | excluded     | excluded |
-| Decryption, Ogg CRC, duration, decoding                 | bytes     | yes       | yes        | yes      | yes          | yes      |
-| Library sync, resume, local titles, sharing             | partial   | -         | yes        | yes      | yes          | yes      |
-| Reconnect, interrupted recording, timeouts              | yes       | yes       | yes        | yes      | yes          | yes      |
-| OS background, relaunch, permission recovery            | -         | -         | yes        | yes      | yes          | yes      |
-| Invalid packets, reordered and repeated frames          | yes       | -         | -          | -        | -            | -        |
+| Behavior and wire IDs                                   | P         | B         | RN Android | RN iOS   |
+| ------------------------------------------------------- | --------- | --------- | ---------- | -------- |
+| Manufacturer data, projects 881/883, v20 filter         | yes       | yes       | yes        | yes      |
+| Bluetooth permission, GATT, native lifecycle            | -         | yes       | yes        | yes      |
+| Account region, key pair, signature, registration check | mock      | signature | yes        | yes      |
+| New binding, sign-out, forget, Find My reset 128        | fake only | excluded  | excluded   | excluded |
+| Exchange, handshake 1, clock 4, state 3                 | yes       | yes       | yes        | yes      |
+| Battery 9, storage 6, name 108                          | yes       | yes       | yes        | yes      |
+| Setting 8, battery mode 32, beacon 49, Find My 27       | yes       | read      | yes        | yes      |
+| USB 103, rename 107, firmware lookup                    | yes       | -         | yes        | yes      |
+| Record 20, pause 21, resume 22, stop 23                 | yes       | yes       | yes        | yes      |
+| Push 9, 20–23, keepalive 138, event 19                  | synthetic | observe   | indirect   | indirect |
+| List 26, range 28, end 29, cancel 29/30                 | yes       | yes       | yes        | yes      |
+| Device trash 30/31, local trash and purge               | fake only | excluded  | excluded   | excluded |
+| Decryption, Ogg CRC, duration, decoding                 | bytes     | yes       | yes        | yes      |
+| Library sync, resume, local titles, sharing             | partial   | -         | yes        | yes      |
+| Reconnect, interrupted recording, timeouts              | yes       | yes       | yes        | yes      |
+| OS background, relaunch, permission recovery            | -         | -         | yes        | yes      |
+| Invalid packets, reordered and repeated frames          | yes       | -         | -          | -        |
 
-The protocol owns framing, keys, commands, session queues, simulator, account client and file library. The example model owns connection retries, recorder state, capability gates and sync. React Native uses its central and Expo files. Lynx crosses a native bridge. Check each platform separately. A UI label cannot prove an individual wire exchange. For commands without controls use the session tests or the Mac command map. Never exercise destructive paths on hardware.
+The protocol owns framing, keys, commands, session queues, simulator, account client and file library. The example model owns connection retries, recorder state, capability gates and sync. React Native uses its central and Expo files. Check each platform separately. A UI label cannot prove an individual wire exchange. For commands without controls use the session tests or the Mac command map. Never exercise destructive paths on hardware.
 
 Use one recorder at a time. Disable automatic download before connection. Stop on a registration prompt. Compare the same action and postcondition across targets. A missing notification before parsing points to transport. A valid reply with a wrong decoded field points to the codec. A correct field with a stale screen points to the app or bridge. Record firmware and repeat on the same version before attributing a discrepancy to firmware. Preserve only synthetic fixtures.
 

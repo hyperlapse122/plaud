@@ -12,7 +12,7 @@ An Expo app for Android and iOS that uses a Note Pro with [`@hyperlapse122/plaud
 | Device settings  | Name, battery mode, Find My, beacon, USB disk, battery, storage and firmware version                            |
 | Simulated device | Each screen works without a Note Pro and without an account                                                     |
 
-The app uploads no recording and installs no firmware. The state and the texts are in [`apps/example-core`](../example-core), which the Lynx example also uses.
+The app uploads no recording and installs no firmware. The state and the texts are in [`apps/example-core`](../example-core).
 
 ## Run it
 

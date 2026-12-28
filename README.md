@@ -9,9 +9,8 @@ This project is unofficial. It is not affiliated with, endorsed by or supported 
 | [`@hyperlapse122/plaud-protocol`](packages/protocol)         | Protocol, recording library, account and a simulated device. Runs in each JavaScript engine |
 | [`@hyperlapse122/plaud-web`](packages/web)                   | Web Bluetooth, recording controls, downloads and live monitoring                            |
 | [`@hyperlapse122/plaud-react-native`](packages/react-native) | Bluetooth and file access for React Native                                                  |
-| [`@hyperlapse122/plaud-lynx`](packages/lynx)                 | Bluetooth access for Lynx                                                                   |
 
-The example apps for [React Native](apps/example-react-native) and [Lynx](apps/example-lynx) show what the packages can do, also without a device.
+The [example app for React Native](apps/example-react-native) shows what the packages can do, also without a device.
 
 ## Documentation
 

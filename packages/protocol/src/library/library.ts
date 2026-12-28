@@ -45,12 +45,10 @@ export const sha256 = (data: Uint8Array): string => hexBytes(hash(data));
 const isControl = (character: string): boolean =>
   character < " " || (character >= "\u007f" && character <= "\u009f");
 
-/** The JavaScript engine of Lynx has no `normalize`. */
-const composed = (text: string): string =>
-  typeof text.normalize === "function" ? text.normalize("NFC") : text;
-
 export function cleanTitle(title: string): string | null {
-  const clean = Array.from(composed(title), (character) => (isControl(character) ? " " : character))
+  const clean = Array.from(title.normalize("NFC"), (character) =>
+    isControl(character) ? " " : character,
+  )
     .join("")
     .replace(/[/\\:*?"<>|]+/gu, " ")
     .replace(/\s+/g, " ")
