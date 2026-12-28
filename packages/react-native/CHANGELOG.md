@@ -1,5 +1,14 @@
 # @hyperlapse122/plaud-react-native
 
+## 0.2.0
+
+### Patch Changes
+
+- Updated dependencies [ebab74b]
+- Updated dependencies [ebab74b]
+- Updated dependencies [b64928a]
+  - @hyperlapse122/plaud-protocol@0.2.0
+
 ## 0.1.0
 
 ### Minor Changes

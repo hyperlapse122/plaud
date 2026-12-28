@@ -1,6 +1,6 @@
 {
   "name": "@hyperlapse122/plaud-emulator",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Emulator of the Bluetooth behavior of a Plaud Note Pro for development and tests",
   "license": "Apache-2.0",
   "repository": {
