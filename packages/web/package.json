@@ -1,6 +1,6 @@
 {
   "name": "@hyperlapse122/plaud-web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Web Bluetooth and live audio for the Plaud Note Pro",
   "license": "Apache-2.0",
   "repository": {
