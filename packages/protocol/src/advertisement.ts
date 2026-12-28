@@ -1,4 +1,14 @@
-import { hexBytes, readU16, readU24, readU8 } from "./bytes.js";
+import {
+  asciiBytes,
+  concatBytes,
+  hexBytes,
+  readU16,
+  readU24,
+  readU8,
+  u16,
+  u24,
+  u8,
+} from "./bytes.js";
 
 export const PROTOCOL_VERSION = 20;
 
@@ -34,4 +44,27 @@ export function readNoteProAdvertisement(
     protocolVersion: readU16(data, 18),
     bound: data[21] === 1 && bound <= 1 ? bound === 1 : null,
   };
+}
+
+/** The manufacturer data that a device sends for `readNoteProAdvertisement`. For simulators and tests. */
+export function encodeNoteProAdvertisement(device: NoteProAdvertisement): Uint8Array {
+  if (!/^\d{16}$/.test(device.serial)) throw new RangeError("a serial number has 16 digits");
+  return concatBytes(
+    u16(COMPANY_ID),
+    u8(2),
+    u16(device.projectCode),
+    u8(4),
+    asciiBytes("V"),
+    u24(device.versionCode),
+    u8(8),
+    Uint8Array.from({ length: 8 }, (_, index) =>
+      Number.parseInt(device.serial.slice(index * 2, index * 2 + 2), 16),
+    ),
+    // The protocol gives no meaning to this byte and to the one after the version. Readers skip both.
+    u8(0x44),
+    u16(device.protocolVersion),
+    u8(4),
+    u8(device.bound === null ? 0 : 1),
+    u8(device.bound ? 1 : 0),
+  );
 }
