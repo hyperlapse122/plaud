@@ -15,6 +15,8 @@ esac
 target/debug/plaud-bindgen generate --metadata-no-deps --no-format \
     --crate plaud_testing --language kotlin --out-dir target/verification/renode/kotlin \
     "target/debug/libplaud_testing.$extension"
-"$repo_root/android/gradlew" -p "$script_dir" installDist
+# Regenerate this two-file probe as a unit. Incremental compilation can retain
+# declarations from the previous external UniFFI source after an API change.
+"$repo_root/android/gradlew" -p "$script_dir" -Pkotlin.incremental=false installDist
 
 printf '%s\n' "$script_dir/build/install/renode-gatt-probe/bin/renode-gatt-probe"

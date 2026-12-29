@@ -56,10 +56,21 @@
       ]
     },
     {
-      "feature": "Note Pro load and boot",
+      "feature": "V67585 OTA load and application entry",
+      "environment": "firmware",
+      "status": "PASS",
+      "observations": [
+        "External file, 7641888 bytes, SHA-256 3edbafceb83f395bd202a13530b3ebbac2f41da7b03b58db1ac6377a01a6569c",
+        "Independent instances with host-supplied vector handoff. Halted for 100 us, zero instructions and no copy at 0x00314000.",
+        "Bank 0 reset 0x02063001, PC at 100 us 0x02063014, RAM sample matched, 89486 instructions.",
+        "Bank 1 reset 0x02511001, PC at 100 us 0x02511014, RAM sample matched, 89486 instructions."
+      ]
+    },
+    {
+      "feature": "Note Pro cold boot and recorder readiness",
       "environment": "firmware",
       "status": "BLOCKED",
-      "reason": "No authorized standalone release, verified reset map or supported board."
+      "reason": "Both V67585 application runs hit an unmapped instruction fetch at 0x0004D438. No verified on-chip ROM or complete board. The CLI exited 1 without a GATT listener."
     },
     {
       "feature": "Note Pro peripherals and GATT",
@@ -74,5 +85,5 @@
       "reason": "No firmware-backed session to drive either example app."
     }
   ],
-  "revision": "d8bdbfb"
+  "syntheticRevision": "d8bdbfb"
 }

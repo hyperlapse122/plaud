@@ -11,16 +11,18 @@ use std::{
     time::Duration,
 };
 
+pub(crate) mod note_pro;
 #[cfg(test)]
 mod probe;
 
 static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
-/// Each entry is compiled into this crate after its board and source have been verified.
+/// Board definitions and file digests are compiled in. No monitor scripts come from the user.
 pub(crate) struct Profile {
     pub bytes: u64,
     pub sha256: &'static str,
     board: &'static str,
+    #[cfg(test)]
     load_address: u32,
 }
 
@@ -65,7 +67,17 @@ struct Runtime {
 }
 
 impl Runtime {
+    #[cfg(test)]
     fn start(input: &Path, expected: &Profile) -> Result<Self, String> {
+        let mut runtime = Self::prepare(input, expected)?;
+        runtime.command(&format!(
+            "sysbus LoadBinary @firmware.bin 0x{:X}",
+            expected.load_address
+        ))?;
+        Ok(runtime)
+    }
+
+    fn prepare(input: &Path, expected: &Profile) -> Result<Self, String> {
         let directory = RunDirectory::new()?;
         fs::write(directory.0.join("board.repl"), expected.board)
             .map_err(|error| format!("Could not prepare the board. {error}"))?;
@@ -135,10 +147,6 @@ impl Runtime {
         };
         runtime.command("mach create")?;
         runtime.command("machine LoadPlatformDescription @board.repl")?;
-        runtime.command(&format!(
-            "sysbus LoadBinary @firmware.bin 0x{:X}",
-            expected.load_address
-        ))?;
         Ok(runtime)
     }
 
@@ -186,27 +194,6 @@ impl Drop for Runtime {
     fn drop(&mut self) {
         self.stop();
     }
-}
-
-pub(crate) fn run_verified(path: &Path, profile: &Profile) -> Result<(), String> {
-    let mut runtime = Runtime::start(path, profile)?;
-    runtime.command("start")?;
-    let status = loop {
-        if let Some(status) = runtime
-            .process
-            .try_wait()
-            .map_err(|error| format!("Renode stopped unexpectedly. {error}"))?
-        {
-            break status;
-        }
-        if let Ok(line) = runtime.output.recv_timeout(Duration::from_secs(1)) {
-            println!("{line}");
-        }
-    };
-    if !status.success() {
-        return Err(format!("Renode stopped with {status}."));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

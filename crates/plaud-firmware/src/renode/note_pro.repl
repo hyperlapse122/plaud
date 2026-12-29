@@ -1,0 +1,22 @@
+// V67585 application startup only. No on-chip ROM or device peripherals.
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    -> cpu@0
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m4"
+    nvic: nvic
+    PerformanceInMips: 100
+
+// Two views of the same integrated flash (RTL87X3D Flash User Guide, 6.4).
+flash: Memory.MappedMemory @ {
+        sysbus 0x02000000;
+        sysbus 0x04000000
+    }
+    size: 0x01000000
+
+// Windows for the vector table, relocated code, stack and startup data.
+vectors: Memory.MappedMemory @ sysbus 0x00200000
+    size: 0x1000
+code: Memory.MappedMemory @ sysbus 0x00314000
+    size: 0x4000
+ram: Memory.MappedMemory @ sysbus 0x00400000
+    size: 0x30000
