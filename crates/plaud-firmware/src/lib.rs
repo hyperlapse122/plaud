@@ -13,8 +13,11 @@ struct ImageFingerprint {
     sha256: String,
 }
 
-// An owner report can help identify an update, but cannot authorize its execution.
-// The source and the limits of this observation are in docs/firmware.md.
+// OTA fingerprints identify updates only. See docs/firmware.md for provenance.
+const OBSERVED_181: (u64, &str) = (
+    7_641_888,
+    "3edbafceb83f395bd202a13530b3ebbac2f41da7b03b58db1ac6377a01a6569c",
+);
 const REPORTED_170: (u64, &str) = (
     7_632_016,
     "493afef5c7efe30fefd26c686e4537493ec652001eb8174e8082cf3aceb23a2e",
@@ -22,7 +25,11 @@ const REPORTED_170: (u64, &str) = (
 
 impl ImageFingerprint {
     fn rejection_reason(&self) -> &'static str {
-        if (self.bytes, self.sha256.as_str()) == REPORTED_170 {
+        let fingerprint = (self.bytes, self.sha256.as_str());
+        if fingerprint == OBSERVED_181 {
+            "The file matches the observed Note Pro V1.8.1 OTA package (V67585). \
+             Boot stopped before loading. There is no verified board or boot profile for this update."
+        } else if fingerprint == REPORTED_170 {
             "The file matches a third-party report for the Note Pro V1.7.0 OTA package (67328). \
              No manufacturer digest or boot profile has been verified for this package."
         } else {
@@ -111,20 +118,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reported_package_requires_both_fields_and_grants_no_execution_profile() {
-        let (bytes, sha256) = REPORTED_170;
-        let mut input = ImageFingerprint {
-            bytes,
-            sha256: sha256.into(),
-        };
-        assert!(input.rejection_reason().contains("V1.7.0"));
-        assert!(!PROFILES
-            .iter()
-            .any(|profile| (profile.bytes, profile.sha256) == REPORTED_170));
-        input.bytes -= 1;
-        assert!(!input.rejection_reason().contains("V1.7.0"));
-        input.bytes = bytes;
-        input.sha256.replace_range(..1, "0");
-        assert!(!input.rejection_reason().contains("V1.7.0"));
+    fn ota_identification_requires_both_fields_and_grants_no_execution_profile() {
+        for (fingerprint, label) in [(REPORTED_170, "V1.7.0"), (OBSERVED_181, "V67585")] {
+            let (bytes, sha256) = fingerprint;
+            let mut input = ImageFingerprint {
+                bytes,
+                sha256: sha256.into(),
+            };
+            assert!(input.rejection_reason().contains(label));
+            assert!(!PROFILES
+                .iter()
+                .any(|profile| (profile.bytes, profile.sha256) == fingerprint));
+            input.bytes -= 1;
+            assert!(!input.rejection_reason().contains(label));
+            input.bytes = bytes;
+            input.sha256.replace_range(..1, "0");
+            assert!(!input.rejection_reason().contains(label));
+        }
     }
 }

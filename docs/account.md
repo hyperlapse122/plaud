@@ -31,3 +31,9 @@ After sign-in, the client uses the access token as a bearer token. It sends `X-E
 ## Read-only firmware checks
 
 The SDK sends the current recorder version to the existing account metadata query. It returns a label only when the offered numeric build exceeds the connected build. An HTTP or service status of 401 becomes `SignedOut` so both apps can prompt for sign-in. Other service and transport errors remain account errors. This operation never retrieves update bytes. See [version labels and source limits](firmware.md).
+
+### Observed Note Pro metadata
+
+On December 30, 2026 an owner-authorized session followed the regional sign-in flow above. The regional origin for that session was `https://api-apne1.plaud.ai`. The version request was `GET /device-app/device/version/881?version_code=V67585` with bearer authorization and the app version header listed above. The service returned `V67585` again, along with `download_url` and `bin_md5`. The separate authorized client downloaded the update from the returned Plaud OTA location and verified the bytes against that checksum. See [release metadata and local verification](firmware.md#observed-release-and-integrity). No login, token or update bytes are needed in this repository.
+
+The Rust account decoder selects only the version label and number. The SDK exposes neither a package URL nor a checksum or download operation. A blank update result in either example means the build is current. It does not imply that the service has no update file.

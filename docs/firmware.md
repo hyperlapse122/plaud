@@ -1,6 +1,6 @@
 # Plaud Note Pro firmware
 
-Plaud documents how to update a connected recorder through its mobile app. As of December 30, 2026, we found no Plaud-authorized source for a standalone Note Pro image for `V67585` or another release. The local CLI checks and fingerprints a file. Boot and native app interaction remain blocked. [Plaud Note Pro firmware update guide](https://support.plaud.ai/hc/en-us/articles/50962920243737-How-do-I-update-the-firmware-for-my-Plaud-Note-Pro).
+An account-authorized update query for model 881 returned a **V67585 (V1.8.1) full OTA package** on December 30, 2026. We checked the downloaded file outside this repository. The CLI recognizes the package and stops before loading it. There is no verified boot profile or evidence of firmware-backed app communication. [Plaud's consumer guide](https://support.plaud.ai/hc/en-us/articles/50962920243737-How-do-I-update-the-firmware-for-my-Plaud-Note-Pro) covers installation on a connected recorder.
 
 ## Find the installed version and official update
 
@@ -13,32 +13,53 @@ Plaud's [version display code](https://github.com/Plaud-AI/plaud-sdk-public/blob
 
 | Version or label | Evidence | Standalone image |
 | --- | --- | --- |
-| `V67585` / `V1.8.1` | One physical Note Pro reported build `67585` over BLE in the project's December 27, 2026 tests. The advertised build is a 24-bit field. [Hardware results](https://github.com/hyperlapse122/plaud/blob/9d4f2b61d84ff9d38af77fcf827096d342616b98/docs/verification-results.md#evidence-and-limits), [BLE protocol](protocol.md). | No authorized standalone package or vendor digest verified. |
+| `V67585` / `V1.8.1` | One physical Note Pro reported build `67585` over BLE in the project's December 27, 2026 tests. The advertised build is a 24-bit field. [Hardware results](https://github.com/hyperlapse122/plaud/blob/9d4f2b61d84ff9d38af77fcf827096d342616b98/docs/verification-results.md#evidence-and-limits), [BLE protocol](protocol.md). | Account query returned a full OTA file. The service MD5 matched. See the local SHA-256 below. |
 | `V67328` / `V1.7.0` | The prior account client's unit test supplied `V67328` as a request value to a test server. [Account client test](https://github.com/hyperlapse122/plaud/blob/9d4f2b61d84ff9d38af77fcf827096d342616b98/packages/protocol/test/account.test.ts#L118-L126). | A separate [owner report](https://github.com/Shawn-TKD/plaud-direct-pc-research/blob/main/firmware-research/NOTE-PRO-VS-NOTEPIN-S.md) identifies a package by size and hash. Its author supplies no binary. We did not obtain or run it. |
 | `V1.3`, `V1.5`, `v1.6` | Plaud names `V1.3` for Adaptive mode, shows `V1.5` in the updater guide, and names `v1.6` for Auto-transfer. [Battery modes](https://support.plaud.ai/hc/en-us/articles/51379256572185-How-do-I-switch-the-battery-mode-of-my-Plaud-Note-Pro), [updater screenshot](https://support.plaud.ai/hc/article_attachments/58668329511193), [file transfer](https://support.plaud.ai/hc/en-us/articles/50947269502105-Transfer-files). | No official image, digest, or mapping to a BLE build verified. |
 | `V1.0` | The PN0300 radio test report labels its test sample with hardware and software version `V1.0`. [FCC exhibit HB20250626029E-01, page 6](https://device.report/m/e2504b0f5f55a71662100fb1893b710cc7581abb4e418601d2c3fbf185baf042.pdf#page=6). | No link to a customer release verified. |
 
 ## Distribution and authorization
 
-The [Plaud Embedded overview](https://docs.plaud.ai/plaud-embedded/overview) describes a partner integration and currently says enrollment is closed. Its [iOS OTA reference](https://docs.plaud.ai/plaud-embedded/ios-sdk) documents update metadata and pushing a local package to a recorder. The [Android sample](https://github.com/Plaud-AI/plaud-sdk-public/blob/bdd0f1fe74547b8bb5ea1ff88e8ea3faab06a405/android/app/src/main/java/com/plaud/template/managers/DeviceManager.kt#L539-L577) checks for updates for a connected device. None of these pages provides a public standalone file or an offline emulation license. [Section 2.3 of the commercial terms](https://dev.plaud.ai/commercial-terms-of-service) restricts use of the partner SDK with other hardware. This project uses no partner binaries or credentials.
+The [Plaud Embedded overview](https://docs.plaud.ai/plaud-embedded/overview) describes a partner integration and currently says enrollment is closed. Its [iOS OTA reference](https://docs.plaud.ai/plaud-embedded/ios-sdk) documents update metadata and pushing a local package to a recorder. The [Android OTA reference](https://docs.plaud.ai/plaud-embedded/android-sdk#firmware-update-ota) separates the version query, the download with an MD5 check and the installation. Approved integrations can receive a local file in the download callback. This is an update package for the connected recorder. Its bootability as a standalone image is unknown. Plaud warns that installing the update erases recordings. The [Android sample](https://github.com/Plaud-AI/plaud-sdk-public/blob/bdd0f1fe74547b8bb5ea1ff88e8ea3faab06a405/android/app/src/main/java/com/plaud/template/managers/DeviceManager.kt#L539-L577) checks for updates for a connected device. These pages do not grant an offline emulation license or specify how to boot this OTA on a virtual board. [Section 2.3 of the commercial terms](https://dev.plaud.ai/commercial-terms-of-service) restricts use of the partner SDK with other hardware. This project uses no partner binaries or credentials.
 
 [Plaud Desktop downloads](https://support.plaud.ai/hc/en-us/articles/64176337794073-Download-and-install-Plaud-Desktop) install the desktop app. The [Note Pro transfer guide](https://support.plaud.ai/hc/en-us/articles/50947269502105-Transfer-files) covers recordings. Neither supplies an offline update for the recorder.
 
-## Obtain a standalone image and check it locally
+## Obtain the update outside this project
 
-The official update guide gives no way to save the firmware to disk. The app downloads page provides mobile app installers. Plaud's User Agreement prohibits access to its devices or services through unauthorized third-party clients. If you need a standalone image, ask Plaud whether it supplies one for your exact hardware model, revision, and build and whether it permits offline emulation. Ask for the authorized download or export procedure, the full image and any required components, the exact byte sizes, and the manufacturer-supplied SHA-256 values or signature verification instructions. If Plaud cannot supply the file and authorization, stop at the version check. [Plaud support request](https://support.plaud.ai/hc/en-us/requests/new), [Plaud User Agreement](https://www.plaud.ai/pages/user-agreement#MainContent).
+Check your authorization with Plaud before using an update outside the supported device workflow. The [User Agreement](https://www.plaud.ai/pages/user-agreement#MainContent) restricts access via unauthorized clients. A download entitlement does not establish permission to execute the package on another platform. Contact [Plaud support](https://support.plaud.ai/hc/en-us/requests/new) if you need an authorized export, execution rights, hardware revision information or a bootable development image.
 
-If Plaud supplies a file, keep the original bytes in a private directory outside the checkout. Record its official source, permitted use, hardware revision, build, file name, byte size, and expected digest. The Note Pro image format and required companion files are unknown. An over-the-air update can require an existing bootloader or a base release. Use the format and component list that Plaud supplies for your build.
+1. In a Plaud-authorized account or partner workflow, sign in as the owner and confirm that the connected recorder is a Note Pro. The observation below is for model code `881`. Do not apply its URL or hashes to a different model.
+2. Use the authorized version check with the installed version. [Account metadata](account.md#read-only-firmware-checks) describes the observed request. The service can return a download URL even when the current version equals the offered version. The consumer app may only show that it is up to date.
+3. If your authorized client offers a file, use its download action or open the exact HTTPS URL returned for your device. In the observed run the service supplied [MFOTA_V1.8.1_20261012024324.bin](https://ota.plaud.ai/bins/MFOTA_V1.8.1_20261012024324.bin). On December 30, 2026 an independent HTTPS request to this vendor link required no credentials and returned HTTP 200 with the same byte count and SHA-256. The account session was used to discover the URL. Access, expiry and availability may change. If access is denied or the URL has changed, repeat the authorized check or contact support. Do not guess URLs or reuse someone else's session.
+4. Save the unchanged file outside the checkout, for example in `$HOME/plaud-firmware/`. Keep it out of archives, CI, backups shared with the project and test reports. Stop before installing anything on a recorder. No installation was necessary to verify this download. The Plaud CLI, SDK, examples, build and CI never fetch an update.
 
-On macOS, run `shasum -a 256` on the local file. On Linux, use `sha256sum`. Compare the result and byte size with Plaud's values for the exact file. If Plaud supplies a signature, follow its published verification procedure. A digest calculated from a local file identifies those bytes. Authenticity requires a trusted vendor reference. If the size or digest differs, discard that copy and return to the authorized source.
+### Observed release and integrity
 
-Once the `plaud` CLI is built, give it a local path.
+| Field | Source and value |
+| --- | --- |
+| Version query | Account region `api-apne1.plaud.ai`, model `881`, current and offered build `V67585`. This particular request returned no newer build. |
+| Release metadata | ID `1660`, numeric version `67585`, package type `full`, strategy `normal`, release start `2026-10-20T09:24:00` as reported, timezone unspecified. |
+| Byte length | 7,641,888 measured locally |
+| MD5 | `ada2362ddf6f14c35c525a41204c6eee` from the account response's `bin_md5`, independently matched against the file |
+| SHA-256 | `3edbafceb83f395bd202a13530b3ebbac2f41da7b03b58db1ac6377a01a6569c` computed locally, independently reproduced during the migration |
+
+The MD5 check reproduces Plaud's transfer check. The SHA-256 identifies the observed file. Neither establishes a manufacturer signature, an entry point or a complete boot chain. The service label `full` describes the update. Required ROM, companion images and device-specific state are unknown.
+
+### Check a local input
+
+After [building the CLI](build.md), run these commands on macOS. On Linux use `md5sum` and `sha256sum` for the two digest commands.
 
 ```sh
-plaud firmware --file "$HOME/plaud-firmware/note-pro.bin"
+image="$HOME/plaud-firmware/MFOTA_V1.8.1_20261012024324.bin"
+wc -c < "$image"
+md5 -q "$image"
+shasum -a 256 "$image"
+target/debug/plaud firmware --file "$image"
 ```
 
-`note-pro.bin` is an example filename. The command opens a regular file read-only and reports the byte count and SHA-256 for an unverified image. It currently exits with an error for every input because there is no verified release or board model. For a missing file, check the path. For a directory or special file, pass the path to a regular file. For an empty or unreadable file, check the copy and its read permissions. If the CLI reports that the file changed, wait for the copy to finish before retrying. Local inspection needs neither a Plaud account nor a network connection. The command performs no download or device update.
+A matching file produces a V67585 identification and a nonzero exit before CPU loading. The CLI needs only a local path. It never falls back to simulation. The [boot acceptance checks](#prove-a-firmware-boot-and-native-app-interaction) remain blocked. There is no working SDK bridge command for this image.
+
+For a missing or empty input, check the path, permissions and completion of the external download. Supply a regular file. If the size or digest differs, stop and check the offered release and the vendor metadata again. A different version needs its own verification. A matching name alone is insufficient. If the file changed during inspection, wait for the copy to finish and retry.
 
 The [September 16 owner report](https://github.com/Shawn-TKD/plaud-direct-pc-research/blob/main/firmware-research/NOTE-PRO-VS-NOTEPIN-S.md) lists 7,632,016 bytes and SHA-256 `493afef5c7efe30fefd26c686e4537493ec652001eb8174e8082cf3aceb23a2e` for its Note Pro V1.7.0 update. This hash is a third-party observation. Only an exact match on both fields adds the label to the CLI rejection. The test checks the metadata pair and single-field mismatches without possessing the package. The report does not grant permission to run the package. No entry was added to the executable profile list.
 
@@ -53,7 +74,7 @@ The [September 16 owner report](https://github.com/Shawn-TKD/plaud-direct-pc-res
 
 ### Candidate silicon
 
-The same [owner comparison](https://github.com/Shawn-TKD/plaud-direct-pc-research/blob/main/firmware-research/NOTE-PRO-VS-NOTEPIN-S.md) reports an `RTL8773DO` marker and a separate Wi-Fi component in the V1.7.0 package. These are leads for that release. A marker cannot establish the installed part, revision or hardware connections for V1.8.1. We did not copy a map from the Note, NotePin S or another recorder.
+The same [owner comparison](https://github.com/Shawn-TKD/plaud-direct-pc-research/blob/main/firmware-research/NOTE-PRO-VS-NOTEPIN-S.md) reports an `RTL8773DO` marker and a separate Wi-Fi component in the V1.7.0 package. The local V1.8.1 file also contains the text markers `RTL8773DO`, `MFOTA`, `V1.8.1` and `FreeRTOS`. The file does not start with an ELF header. These observations narrow the hardware search but cannot establish the installed chip, its revision, a memory map or the board wiring. We did not copy a map from the Note, NotePin S or another recorder.
 
 [Realtek's RTL8773D family page](https://www.realmcu.com/en/Products/RTL8773D-Series) lists a Cortex-M4F up to 160 MHz, audio DSPs and 16 MB of integrated flash for the DO-CG part. The page also uses the inconsistent description “ARMv8M mainline”. Neither this description nor the [documentation catalog](https://www.realmcu.com/en/Resources/Documentation/RTL8773D-Series) establishes a Note Pro reset vector, ROM dependencies, memory map or BLE interface. Renode 1.17.1 on the test host has no RTL8773DO board definition. The synthetic test's generic Cortex-M4, PL011 and GPIO addresses are unrelated to those unknowns.
 
@@ -73,4 +94,4 @@ These checks require a verified image, a supported board model, and a firmware-b
 4. Disconnect, reconnect, and restart the runtime. Check the expected device and app state at each step. While the firmware CPU is halted, send a fresh command and require the response to stop. This checks that the bridge does not answer on behalf of the firmware.
 5. Keep a reproducible run record with the commands, boot logs, test results for both platforms, and sanitized protocol frames. Keep manufacturer bytes, real credentials, device identifiers, and personal recordings out of source control and test artifacts.
 
-The package tests use temporary files and public metadata to verify the rejection paths and fingerprint. No manufacturer image was available for local execution.
+The package tests use temporary files and public metadata to verify the rejection paths and fingerprint. The separate V67585 check used the external file and reached identification only. It did not start Renode or a Bluetooth bridge.

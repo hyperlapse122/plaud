@@ -4,6 +4,7 @@ from hashlib import sha256
 from io import BytesIO
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tarfile
@@ -165,6 +166,14 @@ class PublicCheckTest(unittest.TestCase):
                     **files, "nested.jar": archive_bytes({"assets/payload.ota": b"plain data"}),
                 }))
                 self.outcome(check("--archive", str(artifact)), 1, "firmware is excluded")
+
+    def test_update_digest_requires_an_exact_match_even_without_a_filename(self):
+        scanner = runpy.run_path(str(SCRIPTS / "public-check.py"))
+        fixture = b"synthetic update for the digest check"
+        scanner["OTA_SHA256"][len(fixture)] = sha256(fixture).hexdigest()
+        self.assertTrue(scanner["firmware_content"](fixture))
+        self.assertFalse(scanner["firmware_content"](fixture[:-1] + b"!"))
+        self.assertFalse(scanner["firmware_content"](fixture[:-1]))
 
     def test_firmware_signature_is_checked_in_an_allowed_native_location(self):
         artifact = self.folder / "android.aar"

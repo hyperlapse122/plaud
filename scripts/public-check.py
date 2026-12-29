@@ -168,9 +168,17 @@ def firmware_path(path):
     )
 
 
+# Known Note Pro update packages must also be rejected under unrelated names.
+OTA_SHA256 = {
+    7_632_016: "493afef5c7efe30fefd26c686e4537493ec652001eb8174e8082cf3aceb23a2e",
+    7_641_888: "3edbafceb83f395bd202a13530b3ebbac2f41da7b03b58db1ac6377a01a6569c",
+}
+
+
 def firmware_content(data):
     return (
-        data[:8] == bytes.fromhex("5546320a57515d9e")  # UF2
+        (len(data) in OTA_SHA256 and sha256(data).hexdigest() == OTA_SHA256[len(data)])
+        or data[:8] == bytes.fromhex("5546320a57515d9e")  # UF2
         or (len(data) >= 16 and data[-8:-5] == b"UFD" and data[-5] >= 16)  # DFU suffix
     )
 
