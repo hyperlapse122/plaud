@@ -51,7 +51,8 @@ impl Model {
     /// Runs a control method and records it on success.
     pub fn execute(&mut self, method: &str, params: Value) -> Result<Value, String> {
         let fields: &[_] = match method {
-            "press_record" | "pause" | "resume" | "drop_link" | "restart" | "reset" => &[],
+            "press_record" | "press_highlight" | "wake_display" | "pause" | "resume"
+            | "drop_link" | "restart" | "reset" => &[],
             "set_battery" => &["level"],
             "set_charging" | "set_usb_disk" => &["on"],
             "set_fault" => &["fault"],
@@ -68,12 +69,25 @@ impl Model {
         let mut result = Value::Null;
         match method {
             "press_record" => {
+                self.device.hardware.wake(self.clock.now());
                 if self.device.active.is_some() {
                     self.stop_recording(1)?;
                 } else {
                     self.start_recording();
                 }
             }
+            "press_highlight" => {
+                if !self
+                    .device
+                    .active
+                    .as_ref()
+                    .is_some_and(|active| active.running_since.is_some())
+                {
+                    return Err("no recording is running".into());
+                }
+                self.device.hardware.add_highlight(self.clock.now());
+            }
+            "wake_display" => self.device.hardware.wake(self.clock.now()),
             "pause" => {
                 let active = self
                     .device
@@ -103,10 +117,17 @@ impl Model {
                 let charging = flag(params, "on")?;
                 if charging != self.device.charging {
                     self.device.charging = charging;
+                    self.device.hardware.wake(self.clock.now());
                     self.battery_changed();
                 }
             }
-            "set_usb_disk" => self.device.usb_disk = flag(params, "on")?,
+            "set_usb_disk" => {
+                let usb_disk = flag(params, "on")?;
+                if usb_disk != self.device.usb_disk {
+                    self.device.usb_disk = usb_disk;
+                    self.device.hardware.wake(self.clock.now());
+                }
+            }
             "set_fault" => self.device.fault = Fault::parse(params.get("fault"))?,
             "drop_link" => self.drop_link(),
             "add_recording" => {

@@ -104,6 +104,35 @@ fn connect(socket: &mut WebSocket<TcpStream>, id: u64) -> Value {
 }
 
 #[test]
+fn hardware_controls_follow_the_same_session_over_http() {
+    let server =
+        Server::start(json!({"port":0, "token":TOKEN, "now":1_700_000_000_000_u64})).unwrap();
+    let control = |method| command(&server, method, json!({}))["status"]["hardware"].clone();
+    assert_eq!(control("press_record")["indicator"], "waveform");
+    let marked = control("press_highlight");
+    assert_eq!(marked["indicator"], "purpleMarker");
+    assert_eq!(marked["highlights"], 1);
+    assert_eq!(marked["hapticCount"], 2);
+    command(&server, "advance_time", json!({"milliseconds":5000}));
+    let snapshot = json_body(http(&server, "/api/status", Some(TOKEN), None));
+    assert_eq!(snapshot["hardware"]["indicator"], "whiteBlink");
+    assert_eq!(snapshot["hardware"]["display"]["awake"], false);
+    let awake = control("wake_display");
+    assert_eq!(awake["display"]["elapsedMs"], 5000);
+    assert_eq!(awake["indicator"], "waveform");
+    assert_eq!(control("pause")["indicator"], "orangePause");
+    assert_eq!(control("press_record")["hapticCount"], 4);
+    let denied = http(
+        &server,
+        "/api/command",
+        Some(TOKEN),
+        Some(r#"{"method":"press_highlight"}"#),
+    );
+    assert_eq!(denied.status(), 400);
+    assert_eq!(control("reset")["hapticCount"], 0);
+}
+
+#[test]
 fn authenticates_routes_and_upgrades_before_routing() {
     let server = start();
     for path in [

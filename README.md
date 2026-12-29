@@ -2,7 +2,7 @@
 
 Plaud is an unofficial Rust SDK for the Plaud Note Pro, with Kotlin and Swift bindings. It connects over Bluetooth LE, controls recordings, streams live audio, and downloads and verifies local copies. Plaud does not endorse or support this project.
 
-**Migration status: Draft.** The SDK targets protocol v20. The [earlier physical tests](docs/verification-results.md) used V67585. The new apps can run an account-free model. The local firmware command identifies the V67585 OTA package and stops before loading it. [Renode tests](docs/renode.md) verify CPU halt and response delivery with a synthetic program. The manufacturer CPU, board, boot path and firmware-backed app connection remain unverified. See the [firmware preparation guide](docs/firmware.md) and [current test results](docs/verification.md).
+**Draft for Note Pro protocol v20.** The [earlier physical tests](docs/verification-results.md) used V67585. With the [original update file](docs/firmware.md), Renode runs the application startup code in each bank. Both runs stop at an unmapped instruction fetch at `0x0004D438`. The recorder has yet to boot or answer a native app. See the [startup trace](docs/renode.md#v67585-application-startup) and [verification results](docs/verification.md).
 
 ## Start without a recorder
 
@@ -14,6 +14,8 @@ cargo run --locked -p plaud-emulator -- serve --port 0
 ```
 
 The second command starts an isolated model and prints the connection details. Keep the temporary token private. Stop with Ctrl+C. The [emulator guide](docs/emulator.md) covers the CLI, authenticated HTTP, events and WebSocket protocol. An app can also run the model in its own process.
+
+On macOS, run `xcrun swift run --package-path tools/HardwarePanel` in a second terminal. The [hardware panel](tools/HardwarePanel/README.md) lets you press Record, mark highlights, wake the display and change power inputs on the model. Its Firmware tab runs the local image and reports the actual Renode checkpoints. The two tabs have separate data sources.
 
 ## Build or consume a package
 

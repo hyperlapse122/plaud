@@ -175,6 +175,65 @@ fn empty_list_becomes_a_recording_with_only_unpaused_audio() {
 }
 
 #[test]
+fn sdk_recording_transitions_drive_hardware_status() {
+    let device = Device::new(json!({"bound": false, "charging": true, "recordingSeconds": []}));
+    assert_eq!(device.status()["hardware"]["display"]["mode"], "setup");
+    device.advance(5_000);
+    let mut session = device.open();
+    assert_eq!(device.status()["hardware"]["display"]["mode"], "charging");
+    device.advance(5_000);
+
+    let started = session.start_recording().unwrap();
+    assert_eq!(started.status, 0);
+    assert_eq!(device.status()["hardware"]["display"]["mode"], "recording");
+    assert_eq!(device.status()["hardware"]["hapticCount"], 1);
+    device.advance(5_000);
+    assert_ne!(session.start_recording().unwrap().status, 0);
+    assert_eq!(device.status()["hardware"]["indicator"], "whiteBlink");
+    assert_eq!(device.status()["hardware"]["hapticCount"], 1);
+
+    assert_eq!(
+        session.pause_recording(started.session_id).unwrap().status,
+        0
+    );
+    device.advance(5_000);
+    assert_ne!(
+        session
+            .resume_recording(started.session_id + 1)
+            .unwrap()
+            .status,
+        0
+    );
+    assert_eq!(device.status()["hardware"]["display"]["awake"], false);
+    assert_eq!(
+        session.resume_recording(started.session_id).unwrap().status,
+        0
+    );
+    device.advance(250);
+    assert_eq!(
+        device.status()["hardware"]["display"],
+        json!({ "awake": true, "mode": "recording", "elapsedMs": 5_250 }),
+    );
+    device.execute("press_highlight", json!({}));
+    assert_eq!(device.status()["hardware"]["highlights"], 1);
+    assert_eq!(device.status()["hardware"]["hapticCount"], 2);
+    session.stop_recording().unwrap();
+    assert_eq!(device.status()["hardware"]["hapticCount"], 4);
+    assert_eq!(device.status()["hardware"]["indicator"], "greenBolt");
+
+    let started = session.start_recording().unwrap();
+    assert_eq!(
+        session.pause_recording(started.session_id).unwrap().status,
+        0
+    );
+    device.advance(5_000);
+    device.execute("drop_link", json!({}));
+    assert!(device.status()["recording"].is_null());
+    assert_eq!(device.status()["hardware"]["display"]["mode"], "charging");
+    assert_eq!(device.status()["hardware"]["hapticCount"], 5);
+}
+
+#[test]
 fn downloads_playable_audio_from_zero_and_an_unaligned_offset() {
     let device = Device::new(json!({"recordingSeconds": [12]}));
     let mut session = device.open();

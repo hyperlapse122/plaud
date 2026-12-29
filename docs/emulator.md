@@ -2,7 +2,7 @@
 
 Use the Rust model to exercise recording, device controls, and the GATT protocol without a physical recorder. The advertised serial is `8810000000000001`. Use synthetic account values with the model.
 
-The [local firmware command](firmware.md) is separate. Its [Renode runtime](renode.md) has no verified Note Pro profile. A rejected file never starts a model. The [synthetic CPU tests](renode.md#reproduce-the-execution-checks) use a separate GATT listener with no model or HTTP controls.
+The [local firmware command](firmware.md) is separate. Its [Renode startup profile](renode.md#v67585-application-startup) runs a verified V67585 OTA up to an unmapped CPU fetch. It cannot yet accept device commands. A rejected file never starts a model. The [synthetic CPU tests](renode.md#reproduce-the-execution-checks) use a separate GATT listener with no model or HTTP controls.
 
 ## Run the model
 
@@ -31,11 +31,19 @@ Copy `url` or `httpUrl` and the token from the startup line. Use them to control
 
 ```sh
 plaud send press_record --url "$URL" --token "$TOKEN"
+plaud send press_highlight --url "$URL" --token "$TOKEN"
+plaud send wake_display --url "$URL" --token "$TOKEN"
 plaud send set_battery '{"level":12}' --url "$URL" --token "$TOKEN"
 plaud status --url "$URL" --token "$TOKEN"
 ```
 
 The CLI exits with code 2 for invalid arguments and code 1 for runtime failures.
+
+### Interact with the recorder
+
+On macOS, launch the [hardware panel](../tools/HardwarePanel/README.md) from the repository root with `xcrun swift run --package-path tools/HardwarePanel`. In **Model**, enter the printed loopback URL and token. Use the same endpoint for a mobile SDK session. Press Record, add a highlight, then pause and resume. Watch the elapsed time, display indicator, vibration count and events. Changing the charging or USB state wakes the display. Read the [hardware model](hardware-model.md) for documented behavior and timing assumptions. The indicator represents a display cue. There is no confirmed separate LED on the Note Pro.
+
+The **Firmware** tab invokes the same standalone CLI as `plaud firmware --file PATH`. It displays process results only. Model inputs never go to a firmware run. No input is silently rerouted when startup stops.
 
 ## Drive the model from a test
 
@@ -56,7 +64,7 @@ Send `Authorization: Bearer <token>` or add `?token=<token>`. If a request suppl
 
 | Endpoint | Response |
 | --- | --- |
-| `GET /api/status` | Device name, binding and connection state, active recording, battery, USB disk, fault, stored session IDs, and latest event number. |
+| `GET /api/status` | Device name, binding and connection state, active recording, battery, USB disk, fault, [hardware state](hardware-model.md#status-contract), stored session IDs, and latest event number. |
 | `GET /api/events?since=<seq>` | `{"events":[...]}` with events after the supplied sequence number. The log retains the newest 1,000 events. |
 | `GET /api/stream?since=<seq>` | Replay followed by live server-sent events. The `Last-Event-ID` header takes precedence over `since`. |
 | `POST /api/command` | Accepts `{"method":"…","params":{…}}` up to 64 KiB. Returns `{"result":…,"status":{…}}`. Invalid commands and parameters return 400. |
@@ -64,6 +72,8 @@ Send `Authorization: Bearer <token>` or add `?token=<token>`. If a request suppl
 | Method | Parameters | Effect |
 | --- | --- | --- |
 | `press_record` | | Start a recording or finish the active recording. |
+| `press_highlight` | | Add a marker and one haptic pulse during active capture. Reject while idle or paused. |
+| `wake_display` | | Wake the display without changing the recording. |
 | `pause` | | Pause the active recording. |
 | `resume` | | Resume the paused recording. |
 | `set_battery` | `level` | Set the battery level from 0 to 100. |
@@ -109,4 +119,4 @@ The server defaults to loopback. Use `--lan` only on a network you trust. HTTP a
 
 The model exercises the documented BLE protocol with synthetic state and audio. Use a physical recorder to verify device behavior, Bluetooth permissions, pairing, or radio timing.
 
-To pass a local firmware file, use `plaud firmware --file PATH`. The command checks the file and reports whether it is supported. See [firmware file availability and runtime status](firmware.md).
+To pass a local firmware file, use `plaud firmware --file PATH`. The command checks the file, runs the matching application profile and reports incomplete boot with a nonzero exit. See [firmware file availability and runtime status](firmware.md).

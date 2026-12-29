@@ -5,6 +5,7 @@ mod config;
 mod control;
 mod device;
 mod gatt;
+mod hardware;
 mod recording;
 
 use std::collections::{BTreeMap, VecDeque};
@@ -22,6 +23,7 @@ use serde_json::{json, Value};
 
 use config::{Clock, Options, MAX_SECONDS};
 use gatt::{parse_public_key, KeyParts, WriteError};
+use hardware::Hardware;
 use recording::{FinishedRecording, Recording, Transfer, TransferSource};
 
 const MAX_EVENTS: usize = 1_000;
@@ -53,6 +55,7 @@ struct Device {
     settings: BTreeMap<u16, u32>,
     recordings: BTreeMap<u32, FinishedRecording>,
     active: Option<Recording>,
+    hardware: Hardware,
 }
 
 struct Link {
@@ -167,6 +170,7 @@ impl Device {
             settings: BTreeMap::from([(27, 0), (32, 0), (49, 0)]),
             recordings: BTreeMap::new(),
             active: None,
+            hardware: Hardware::new(now),
         };
         for (index, seconds) in options.recording_seconds.iter().enumerate() {
             let age = 3 + (options.recording_seconds.len() - 1 - index) as u64 * 26;
@@ -256,11 +260,12 @@ impl Model {
 
     /// Returns the current JSON status without consuming events or notifications.
     pub fn status(&self) -> Value {
+        let now = self.clock.now();
         let recording = self.device.active.as_ref().map(|active| {
             json!({
                 "sessionId": active.session_id,
                 "state": if active.running_since.is_some() { "recording" } else { "paused" },
-                "seconds": active.duration_ms(self.clock.now()) as f64 / 1_000.0,
+                "seconds": active.duration_ms(now) as f64 / 1_000.0,
             })
         });
         let connection = match &self.link {
@@ -275,6 +280,7 @@ impl Model {
             "recording": recording,
             "battery": { "level": self.device.level, "charging": self.device.charging },
             "usbDisk": self.device.usb_disk,
+            "hardware": self.device.hardware.status(&self.device, now),
             "fault": self.device.fault.map(control::Fault::name),
             "recordings": self.device.recordings.keys().collect::<Vec<_>>(),
             "lastEvent": self.last_event,
@@ -389,7 +395,7 @@ impl Model {
                 .as_ref()
                 .is_some_and(|active| active.running_since.is_none())
             {
-                self.finish_recording();
+                self.finish_recording(0);
             }
         }
     }
@@ -452,7 +458,10 @@ impl Model {
         else {
             return;
         };
-        self.device.account.get_or_insert_with(|| account.into());
+        if self.device.account.is_none() {
+            self.device.account = Some(account.into());
+            self.device.hardware.wake(self.clock.now());
+        }
         if self.device.recording_key.as_ref() != Some(public_key) {
             self.device.recording_key = Some(public_key.clone());
             for recording in self.device.recordings.values_mut() {

@@ -19,6 +19,8 @@ const COMMANDS: &[(&str, &str)] = &[
     ),
     ("pause", "Pause the running recording"),
     ("resume", "Resume the paused recording"),
+    ("press_highlight", "Mark a moment in the running recording"),
+    ("wake_display", "Wake the model display"),
     ("set_battery", "Set the battery level"),
     ("set_charging", "Connect or remove the charger"),
     ("set_usb_disk", "Let a computer use the disk"),
@@ -42,7 +44,7 @@ Usage:
   plaud send <method> [params] --url <url> --token <token>
                                         Control a running model
   plaud status --url <url> --token <token>
-  plaud firmware --file <path>          Check a local Note Pro file
+  plaud firmware --file <path>          Run a local Note Pro image in Renode
 
 Options of serve:
   --port <number>         Port, or 0 for a free one (default 47821)

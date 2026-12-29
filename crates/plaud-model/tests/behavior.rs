@@ -213,6 +213,105 @@ fn controls_use_the_frozen_clock_and_keep_the_event_cursor_on_reset() {
 }
 
 #[test]
+fn hardware_controls_show_recording_feedback_and_sleep_on_virtual_time() {
+    let mut model = model();
+    assert_eq!(
+        model.status()["hardware"],
+        json!({
+            "display": { "awake": true, "mode": "idle", "elapsedMs": 0 },
+            "indicator": "off", "hapticCount": 0, "highlights": 0,
+        })
+    );
+    advance(&mut model, 4_999);
+    assert_eq!(model.status()["hardware"]["display"]["awake"], true);
+    advance(&mut model, 1);
+    let asleep = json!({ "awake": false, "mode": "off", "elapsedMs": 0 });
+    assert_eq!(model.status()["hardware"]["display"], asleep);
+    let cursor = model.status()["lastEvent"].as_u64().unwrap();
+    assert!(model.execute("press_highlight", json!({})).is_err());
+    assert!(model.events(cursor).is_empty());
+    assert_eq!(model.status()["hardware"]["display"], asleep);
+
+    control(&mut model, "press_record");
+    advance(&mut model, 5_000);
+    assert_eq!(
+        model.status()["hardware"],
+        json!({
+            "display": { "awake": false, "mode": "off", "elapsedMs": 5_000 },
+            "indicator": "whiteBlink", "hapticCount": 1, "highlights": 0,
+        })
+    );
+    control(&mut model, "press_highlight");
+    assert_eq!(
+        model.status()["hardware"],
+        json!({
+            "display": { "awake": true, "mode": "recording", "elapsedMs": 5_000 },
+            "indicator": "purpleMarker", "hapticCount": 2, "highlights": 1,
+        })
+    );
+    assert_eq!(model.events(0).last().unwrap()["method"], "press_highlight");
+    advance(&mut model, 999);
+    assert_eq!(model.status()["hardware"]["indicator"], "purpleMarker");
+    advance(&mut model, 1);
+    assert_eq!(model.status()["hardware"]["indicator"], "waveform");
+    advance(&mut model, 3_999);
+    control(&mut model, "wake_display");
+    advance(&mut model, 1);
+    assert_eq!(
+        model.status()["hardware"]["display"],
+        json!({ "awake": true, "mode": "recording", "elapsedMs": 10_000 }),
+    );
+    control(&mut model, "press_highlight");
+    control(&mut model, "pause");
+    assert!(model.execute("press_highlight", json!({})).is_err());
+    assert_eq!(model.status()["hardware"]["indicator"], "orangePause");
+    advance(&mut model, 5_000);
+    assert_eq!(model.status()["hardware"]["indicator"], "off");
+    assert_eq!(model.status()["hardware"]["display"]["elapsedMs"], 10_000);
+    control(&mut model, "resume");
+    assert_eq!(model.status()["hardware"]["indicator"], "waveform");
+    control(&mut model, "press_record");
+    assert_eq!(
+        model.status()["hardware"],
+        json!({
+            "display": { "awake": true, "mode": "idle", "elapsedMs": 0 },
+            "indicator": "off", "hapticCount": 5, "highlights": 2,
+        })
+    );
+    control(&mut model, "press_record");
+    assert_eq!(model.status()["hardware"]["highlights"], 0);
+    control(&mut model, "restart");
+    assert_eq!(model.status()["hardware"]["hapticCount"], 6);
+    control(&mut model, "reset");
+    assert_eq!(model.status()["hardware"]["hapticCount"], 0);
+}
+
+#[test]
+fn hardware_display_reports_usb_and_charging_and_refused_starts_are_silent() {
+    let mut model = model();
+    advance(&mut model, 5_000);
+    model.execute("set_charging", json!({"on": true})).unwrap();
+    assert_eq!(model.status()["hardware"]["display"]["mode"], "charging");
+    assert_eq!(model.status()["hardware"]["indicator"], "greenBolt");
+    model.execute("set_usb_disk", json!({"on": true})).unwrap();
+    assert_eq!(model.status()["hardware"]["display"]["mode"], "usbDisk");
+    advance(&mut model, 5_000);
+    model.execute("set_usb_disk", json!({"on": true})).unwrap();
+    assert_eq!(model.status()["hardware"]["display"]["awake"], false);
+    control(&mut model, "press_record");
+    assert!(model.status()["recording"].is_null());
+    assert_eq!(model.status()["hardware"]["display"]["mode"], "usbDisk");
+    assert_eq!(model.status()["hardware"]["hapticCount"], 0);
+    model.execute("set_usb_disk", json!({"on": false})).unwrap();
+    control(&mut model, "press_record");
+    assert_eq!(model.status()["hardware"]["display"]["mode"], "recording");
+    control(&mut model, "press_record");
+    assert_eq!(model.status()["hardware"]["display"]["mode"], "charging");
+    model.execute("set_charging", json!({"on": false})).unwrap();
+    assert_eq!(model.status()["hardware"]["display"]["mode"], "idle");
+}
+
+#[test]
 fn deadlines_distinguish_an_unaccepted_account_and_an_unanswered_event() {
     let key = client_key();
     let mut model = Model::new(json!({

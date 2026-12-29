@@ -133,6 +133,7 @@ impl Model {
                 recorded_ms: 0,
                 live: None,
             });
+            self.device.hardware.recording_started(now);
             self.recording_event("recording", session_id);
         }
         self.stop_file(true);
@@ -165,6 +166,7 @@ impl Model {
             }
         };
         if status == 0 {
+            self.device.hardware.recording_changed(now, 0);
             self.recording_event("paused", session_id);
             if self
                 .link
@@ -197,6 +199,7 @@ impl Model {
             }
         };
         if status == 0 {
+            self.device.hardware.recording_changed(now, 0);
             self.recording_event("recording", session_id);
         }
         self.push_recording(RESUME_RECORDING, session_id, position, status);
@@ -217,19 +220,19 @@ impl Model {
         id
     }
 
-    pub(crate) fn finish_recording(&mut self) -> Option<u32> {
+    pub(crate) fn finish_recording(&mut self, haptics: u64) -> Option<u32> {
         let active = self.device.active.take()?;
         let id = active.session_id;
-        self.device
-            .recordings
-            .insert(id, active.finish(self.clock.now()));
+        let now = self.clock.now();
+        self.device.recordings.insert(id, active.finish(now));
+        self.device.hardware.recording_changed(now, haptics);
         self.recording_event("stopped", id);
         Some(id)
     }
 
     pub(crate) fn stop_recording(&mut self, reason: u8) -> Result<(), String> {
         self.stop_file(true);
-        let id = self.finish_recording();
+        let id = self.finish_recording(2);
         if self.link.as_ref().is_some_and(Link::open) {
             let size = if let Some(id) = id {
                 self.finished_file(id)?.len() as u32
@@ -246,7 +249,8 @@ impl Model {
 
     pub(crate) fn restart(&mut self) {
         self.close_link("the device restarted");
-        self.finish_recording();
+        self.finish_recording(0);
+        self.device.hardware.wake(self.clock.now());
     }
 
     fn recording_event(&mut self, state: &str, session_id: u32) {

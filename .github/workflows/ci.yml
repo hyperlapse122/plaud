@@ -60,5 +60,9 @@ jobs:
       - run: python3 tools/bindings.py host --debug
       - run: python3 tools/bindings.py apple --debug
       - run: bash tools/check-apple.sh
+      - name: Exercise the hardware panel with a local model and an invalid file
+        run: |
+          cargo build --locked -p plaud-emulator
+          PLAUD_PANEL_INTEGRATION=1 xcrun swift test --package-path tools/HardwarePanel
       - name: Build the Swift guest test client
         run: xcrun swift build --package-path scripts/verification/renode/swift --scratch-path "$PWD/target/verification/renode/swift" -c release
