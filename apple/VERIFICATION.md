@@ -17,6 +17,15 @@ To run the iOS unit tests, select an installed simulator destination in Xcode. K
 
 Run the [Renode guest test](../docs/renode.md#run-the-native-test-clients) separately. The normal model suite skips that case. Its UART exchange proves transport to a synthetic CPU only.
 
+The [UI test](Example/PlaudExampleUITests/NavigationTests.swift) enters the local model, records, pauses, resumes and stops. It starts playback, renames the copy and exercises both cancel and confirm on the device deletion alert. It also opens the three tabs and Trash. [SessionTests](Example/PlaudExampleTests/SessionTests.swift) presents the picker with an isolated account and injected discovery callbacks. It checks permission recovery, duplicate advertisements and late callbacks after cancellation. The two test targets attach screenshots of the nine routes to the local test result.
+
+```sh
+python3 tools/test-mobile.py ios "$SIMULATOR_UDID"
+xcrun xcresulttool export attachments --path "$RESULT_BUNDLE" --output-path "$PRIVATE_OUTPUT"
+```
+
+Use the result bundle path printed by the test runner. Keep the exported manifest private because Xcode includes simulator identifiers.
+
 ## Manual checks
 
 Use [the example launch options](README.md#build-the-ios-example). For visual checks, use both English and Korean and an accessibility Dynamic Type size.

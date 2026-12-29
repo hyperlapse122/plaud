@@ -34,7 +34,7 @@ apps/example-core/src/recordingList.ts	replaced	crates/plaud-sdk/src/recordings.
 apps/example-core/src/simulatorEnvironment.ts	replaced	crates/plaud-testing	Native testing link and synthetic identity.
 apps/example-core/src/store.ts	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/SecretStore.kt|apple/Example/PlaudExample/Credentials.swift	Native storage and platform credentials.
 apps/example-core/src/texts.ts	replaced	android|apple	Native app strings.
-apps/example-core/test/appModel.test.ts	unverified	crates/plaud-sdk|android|apple	See tests.tsv for individual cases and their evidence gaps.
+apps/example-core/test/appModel.test.ts	replaced	android/app/src/androidTest/kotlin/dev/h82/plaud/example/ExampleNavigationTest.kt|android/app/src/androidTest/kotlin/dev/h82/plaud/example/OwnerSessionTest.kt|apple/Example/PlaudExampleTests/SessionTests.swift|apple/Example/PlaudExampleUITests/NavigationTests.swift|apple/Tests/PlaudTests/LocalRecorderTests.swift|crates/plaud-account/src/tests.rs|crates/plaud-library/tests/library.rs|crates/plaud-sdk/src/lib.rs|crates/plaud-sdk/tests/app_state.rs|crates/plaud-sdk/tests/cross_bridge.rs|crates/plaud-sdk/tests/deletion.rs|crates/plaud-sdk/tests/journeys.rs	See tests.tsv for the native assertions for each case.
 apps/example-core/tsconfig.json	retired	-	Legacy TypeScript or Jest configuration.
 apps/example-react-native/.gitignore	replaced	android|apple	Native package, example, or build configuration replaces this workspace file.
 apps/example-react-native/README.md	replaced	android|apple	Native package, example, or build configuration replaces this workspace file.
@@ -71,7 +71,7 @@ apps/example-react-native/src/ui/colors.ts	replaced	android/app/src/main/kotlin/
 apps/example-react-native/src/ui/format.ts	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/Components.kt|apple/Example/PlaudExample/AppSupport.swift	Recording label and size formatting. See the test ledger for native parity gaps.
 apps/example-react-native/src/ui/texts.ts	replaced	android/app/src/main/res/values/strings.xml|apple/Example/PlaudExample/en.lproj/Localizable.strings	Native app strings. See the test ledger for native parity gaps.
 apps/example-react-native/src/ui/useAction.ts	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/PlaudSession.kt|apple/Example/PlaudExample/AppModel.swift	UI dispatch of asynchronous actions. See the test ledger for native parity gaps.
-apps/example-react-native/test/screens.test.tsx	unverified	android|apple	See tests.tsv for individual cases and their evidence gaps.
+apps/example-react-native/test/screens.test.tsx	replaced	android/app/src/androidTest/kotlin/dev/h82/plaud/example/ExampleNavigationTest.kt|android/app/src/androidTest/kotlin/dev/h82/plaud/example/OwnerSessionTest.kt|apple/Example/PlaudExampleUITests/NavigationTests.swift|crates/plaud-account/src/tests.rs	See tests.tsv for the native assertions for each case.
 apps/example-react-native/tsconfig.json	retired	-	Legacy TypeScript or Jest configuration.
 commitlint.config.mjs	replaced	scripts/check-commits.py	The Python CLI defines the Conventional Commit rules.
 docs/account.md	replaced	docs/account.md	Native documentation. Historical device evidence stays labeled by platform and date.
@@ -95,10 +95,10 @@ packages/emulator/src/index.ts	replaced	crates/plaud-emulator|crates/plaud-host	
 packages/emulator/src/server.ts	replaced	crates/plaud-emulator	WebSocket GATT and HTTP control.
 packages/emulator/src/testing.ts	replaced	crates/plaud-testing|crates/plaud-host	Native testing and host services.
 packages/emulator/src/wire.ts	replaced	crates/plaud-emulator/src/wire.rs	Emulator message codecs.
-packages/emulator/test/cli.test.ts	unverified	crates/plaud-emulator	See tests.tsv for individual cases and their evidence gaps.
-packages/emulator/test/emulator.test.ts	unverified	crates/plaud-emulator	See tests.tsv for individual cases and their evidence gaps.
-packages/emulator/test/helpers.ts	unverified	crates/plaud-emulator	Legacy test helper. Native fixture and helper parity is unverified.
-packages/emulator/test/wire.test.ts	unverified	crates/plaud-emulator	See tests.tsv for individual cases and their evidence gaps.
+packages/emulator/test/cli.test.ts	replaced	crates/plaud-emulator/tests/cli.rs|crates/plaud-sdk/tests/cross_bridge.rs	See tests.tsv for the native assertions for each case.
+packages/emulator/test/emulator.test.ts	replaced	crates/plaud-emulator/tests/parity.rs|crates/plaud-emulator/tests/server.rs|crates/plaud-model/tests/parity.rs|crates/plaud-sdk/tests/cross_bridge.rs|crates/plaud-sdk/tests/journeys.rs|crates/plaud-testing/tests/remote.rs	See tests.tsv for the native assertions for each case.
+packages/emulator/test/helpers.ts	replaced	crates/plaud-testing/tests/remote.rs|crates/plaud-sdk/tests/cross_bridge.rs|crates/plaud-emulator/tests/parity.rs	Rust tests use remote scans, SDK connection and control helpers, and raw WebSocket exchanges.
+packages/emulator/test/wire.test.ts	replaced	crates/plaud-emulator/src/wire.rs|crates/plaud-emulator/tests/parity.rs|crates/plaud-emulator/tests/server.rs|crates/plaud-testing/tests/remote.rs|crates/plaud-testing/tests/transport.rs	See tests.tsv for the native assertions for each case.
 packages/emulator/tsconfig.build.json	retired	-	Legacy TypeScript or Jest configuration.
 packages/emulator/tsconfig.json	retired	-	Legacy TypeScript or Jest configuration.
 packages/protocol/CHANGELOG.md	retired	-	Legacy npm package release notes remain in the pinned baseline.
@@ -129,7 +129,7 @@ packages/protocol/src/radio.ts	replaced	android|apple	Native Bluetooth scanning 
 packages/protocol/src/rsa.ts	replaced	crates/plaud-protocol|crates/plaud-library	Standard Rust RSA implementation where the wire and recording formats require it.
 packages/protocol/src/session.ts	replaced	crates/plaud-protocol	Request, event, and transfer handling.
 packages/protocol/src/simulator/index.ts	replaced	crates/plaud-model|crates/plaud-testing	Native device model and test link.
-packages/protocol/src/simulator/memoryFiles.ts	unverified	crates/plaud-library	Memory filesystem fixture. Native test storage parity is unverified.
+packages/protocol/src/simulator/memoryFiles.ts	replaced	crates/plaud-library/tests/library.rs	Library tests use isolated temporary directories in place of the in-memory filesystem fixture.
 packages/protocol/src/simulator/recordingFile.ts	replaced	crates/plaud-model	Synthetic device recording files.
 packages/protocol/src/simulator/sampleAudio.ts	replaced	crates/plaud-model	Synthetic recording fixture audio.
 packages/protocol/src/simulator/simulatedCredentials.ts	replaced	crates/plaud-model	Synthetic, test-only identity material.
@@ -137,13 +137,13 @@ packages/protocol/src/simulator/simulatedLink.ts	replaced	crates/plaud-model|cra
 packages/protocol/src/simulator/simulatedNotePro.ts	replaced	crates/plaud-model	Deterministic Note Pro state machine.
 packages/protocol/src/stream.ts	replaced	crates/plaud-library|crates/plaud-sdk	Short live monitor snapshot. The old incremental playback interfaces have no direct native replacement.
 packages/protocol/test/account.test.ts	replaced	crates/plaud-account/src/tests.rs	Local HTTPS request fixtures cover identity, regional routing, owner registration checks, refusal and version lookup.
-packages/protocol/test/audio.test.ts	unverified	crates/plaud-protocol	See tests.tsv for individual cases and their evidence gaps.
+packages/protocol/test/audio.test.ts	replaced	crates/plaud-library/tests/formats.rs	See tests.tsv for the native assertions for each case.
 packages/protocol/test/base64.test.ts	replaced	crates/plaud-protocol/tests/wire.rs	Protocol encoding tests replace JavaScript-specific transport codec tests.
-packages/protocol/test/library.test.ts	unverified	crates/plaud-protocol	See tests.tsv for individual cases and their evidence gaps.
-packages/protocol/test/nodeFiles.ts	unverified	crates/plaud-protocol	Legacy test helper. Native fixture and helper parity is unverified.
-packages/protocol/test/protocol.test.ts	unverified	crates/plaud-protocol	See tests.tsv for individual cases and their evidence gaps.
-packages/protocol/test/session.test.ts	unverified	crates/plaud-protocol	See tests.tsv for individual cases and their evidence gaps.
-packages/protocol/test/simulator.test.ts	unverified	crates/plaud-protocol	See tests.tsv for individual cases and their evidence gaps.
+packages/protocol/test/library.test.ts	replaced	crates/plaud-library/tests/formats.rs|crates/plaud-library/tests/library.rs|crates/plaud-sdk/tests/deletion.rs|crates/plaud-sdk/tests/journeys.rs|crates/plaud-sdk/tests/library_recovery.rs	See tests.tsv for the native assertions for each case.
+packages/protocol/test/nodeFiles.ts	replaced	crates/plaud-library/src/storage.rs|crates/plaud-library/tests/library.rs	Library tests exercise native file operations in temporary directories through the Rust storage implementation.
+packages/protocol/test/protocol.test.ts	replaced	crates/plaud-protocol/tests/parity.rs|crates/plaud-protocol/tests/wire.rs	See tests.tsv for the native assertions for each case.
+packages/protocol/test/session.test.ts	replaced	crates/plaud-model/tests/parity.rs|crates/plaud-protocol/tests/parity.rs|crates/plaud-protocol/tests/session.rs|crates/plaud-sdk/tests/concurrent_session.rs|crates/plaud-testing/tests/remote.rs	See tests.tsv for the native assertions for each case.
+packages/protocol/test/simulator.test.ts	replaced	crates/plaud-emulator/tests/server.rs|crates/plaud-model/tests/behavior.rs|crates/plaud-model/tests/parity.rs	See tests.tsv for the native assertions for each case.
 packages/protocol/test/stream.test.ts	replaced	crates/plaud-library/tests/formats.rs	Incremental decoding has tests for incomplete pages, chunk boundaries, encrypted audio, and segment resets.
 packages/protocol/tsconfig.build.json	retired	-	Legacy TypeScript or Jest configuration.
 packages/protocol/tsconfig.json	retired	-	Legacy TypeScript or Jest configuration.
@@ -156,9 +156,9 @@ packages/react-native/src/central.ts	replaced	android/sdk/src/main/kotlin/dev/h8
 packages/react-native/src/expoFiles.ts	replaced	android|apple	Local recording persistence via native storage.
 packages/react-native/src/index.ts	replaced	android|apple	SDK and platform entry points.
 packages/react-native/src/radio.ts	replaced	android/sdk/src/main/kotlin/dev/h82/plaud/AndroidBle.kt|apple/Sources/Plaud/BluetoothRadio.swift	Native Bluetooth discovery.
-packages/react-native/test/central.test.ts	unverified	android|apple	See tests.tsv for individual cases and their evidence gaps.
-packages/react-native/test/expoFiles.test.ts	unverified	android|apple	See tests.tsv for individual cases and their evidence gaps.
-packages/react-native/test/radio.test.ts	unverified	android|apple	See tests.tsv for individual cases and their evidence gaps.
+packages/react-native/test/central.test.ts	replaced	android/sdk/src/test/kotlin/dev/h82/plaud/AndroidBleGattTest.kt	See tests.tsv for the native assertions for each case.
+packages/react-native/test/expoFiles.test.ts	replaced	crates/plaud-library/src/storage.rs|crates/plaud-library/tests/library.rs	See tests.tsv for the native assertions for each case.
+packages/react-native/test/radio.test.ts	replaced	android/sdk/src/test/kotlin/dev/h82/plaud/AndroidBleDiscoveryTest.kt|crates/plaud-protocol/tests/wire.rs|crates/plaud-sdk/tests/app_state.rs	See tests.tsv for the native assertions for each case.
 packages/react-native/tsconfig.build.json	retired	-	Legacy TypeScript or Jest configuration.
 packages/react-native/tsconfig.json	retired	-	Legacy TypeScript or Jest configuration.
 packages/web/CHANGELOG.md	retired	-	Web Bluetooth and the npm Web package are outside the native SDK target.

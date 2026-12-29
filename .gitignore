@@ -29,7 +29,15 @@
 *.img
 *.dfu
 *.fw
+*.ihex
+*.mot
 *.ota
+*.rom
+*.s19
+*.s28
+*.s37
+*.srec
+*.uf2
 *.zip
 *.ogg
 *.opus

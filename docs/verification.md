@@ -45,19 +45,33 @@ xcrun swift test --package-path "$scratch/apple/HostTesting"
 | Environment | Result | Observed evidence |
 | --- | --- | --- |
 | Original checkout | Passed on the pinned revision | 236 package and example cases, 17 repository tooling cases and two verification cases. [Initial failures and setup](verification-results.md). |
-| Rust | Passed in a fresh single-branch clone | Formatting, Clippy with warnings denied, 130 ordinary tests and dependency isolation. Four opt-in tests ran separately, including the native guest check with four clients. Protocol tests include advertisement and command bytes, session state, timeouts, encrypted audio fixtures, Ogg CRC, continuation, cancellation and recovery. |
+| Rust | Passed in an isolated branch checkout | Formatting, Clippy with warnings denied, 150 ordinary tests and dependency isolation. Seven opt-in Rust tests ran separately. These include two temporary-volume tests, CLI shutdown, three synthetic Renode tests and one check of the manufacturer's startup failure. |
 | Rust model and host | Passed | CLI, HTTP, SSE, WebSocket, authenticated controls and model state. The explicit SIGTERM test observed a closed active session. The archived browser client also completed the handshake, recorded, paused, resumed, stopped, decrypted a seven-second recording, received three one-second live batches and observed termination on stop. This one-time compatibility check used the archived client outside the checkout. |
 | Renode 1.17.1 | Passed for a synthetic program | The GPIO test reached PC 0x106 twice. The separate UART test reached PC 0x110. All four native clients exchanged randomized bytes with a running CPU. Halting the CPU stopped UART output and GPIO changes. [Commands and observed frames](renode.md). |
-| Manufacturer execution | Blocked before load | No authorized standalone release, reference hash, boot map or verified board. No evidence of Plaud CPU execution, peripherals, GATT, recording or transfer from a manufacturer program. |
-| Kotlin/JVM | Passed | Two app unit tests, one host SDK JUnit test and one independent Maven consumer test. Host instances had separate tokens, status and events. |
+| Manufacturer execution | Partial startup, boot blocked | The [local V67585 OTA](firmware.md#observed-release-and-integrity) loaded in two instances. Both applications reached 10,000 instructions, changed RAM and stopped after 89,486 instructions with a missing fetch at `0x0004D438`. [Trace and reproduction](renode.md#v67585-application-startup). Neither produced a device response. |
+| Hardware panel | Passed for model control and diagnostic reporting | Seven Swift tests with both opt-ins. Controlled an isolated Rust server, tested authentication and redirect refusal, rejected an unsupported file and reported both V67585 stops. Rendered the SwiftUI model view during a paused recording with one highlight and two haptic pulses. |
+| Kotlin/JVM | Passed | Seventeen Robolectric adapter tests, two app unit tests, one host SDK JUnit test and one independent Maven consumer test. Host instances had separate tokens, status and events. |
 | macOS Swift | Passed | Five public SDK tests and two host tests. The independent consumer ran from the extracted archive with just system tools on PATH, and both host tests passed there. |
-| Android Emulator | Partial | The Compose app and separate Maven consumer ran on a Pixel 9 emulator. Four ARM64 libraries passed the alignment check. On a Pixel 8 emulator with API 37, the three recorder tests, one Compose navigation test and one separate Maven consumer test passed. The separate synthetic UART test passed in the test library. |
-| iOS Simulator | Partial | Five tests passed with no skips on an iPhone 18 Pro simulator, including a separate authenticated host and the app controller. On iPhone 17 Pro with iOS 27.3 the same five tests passed again, and the synthetic UART test passed in a separate run. Visual coverage was partial. |
+| Android Emulator | Passed with synthetic accounts and model transport | Pixel 8, API 37. Eleven app tests, three recorder integration tests and one independent consumer passed. A fourth recorder test used the separate Renode UART run. Four ARM64 libraries passed the alignment check. |
+| iOS Simulator | Passed with synthetic accounts and model transport | iPhone 17 Pro, iOS 27.3. Thirteen app and SDK tests passed, one UART test skipped in the ordinary run and passed separately. One XCUITest passed. Eight screens have XCUITest captures and the device picker has a hosted SwiftUI capture. |
 | Physical Note Pro | Not tested | [Issue 16](https://github.com/hyperlapse122/plaud/issues/16) covers hardware BLE validation. No owner login, registration, update, deletion or physical recording was performed. |
 
-The clean clone also passed 16 Python tests and the public-content history check. A local package check examined 458 entries in seven archives, plus Maven metadata, with no findings. These checks apply to the generated debug artifacts. Both platform builds and the model and guest suites ran again on the SDK from `d8bdbfb`. The session expiry and file conflict tests ran in Rust with synthetic data.
+The isolated checkout also passed 17 Python tests. The debug package scan inspected 476 entries in seven archives plus Maven metadata. Both platform builds used locally generated bindings. The Swift consumer and both host tests also ran from the extracted ZIP with only system tools on PATH. The session expiry and file conflict tests used synthetic input.
 
-Clean source builds used Rust 1.99.1, UniFFI 0.33.0, the four Android ABIs, arm64 iOS device, arm64 and x86_64 iOS simulator, and arm64 macOS libraries. The native Rust libraries used the debug profile. Intel macOS, distribution signing, optimized release packages and remote publication were not exercised. The standalone Android debug consumer initially exhausted Gradle's default 512 MiB buffer budget with four ABIs. Giving that project the same 3 GiB heap as the main app allowed the full build to finish.
+We matched the 49 cases marked unverified at `c3e1d44` against the [current ledger](migration/coverage.md#reconciliation-of-the-49-previously-unverified-cases). Their 57 distinct destination tests all have passing results. We matched 22 Rust symbols against Cargo output including the macOS disk image tests, 27 Kotlin methods against Gradle XML and eight Swift methods against the simulator log. The check excluded skipped tests. A mapped source case can span several destinations. This comparison measures coverage of those cases, not hardware fidelity.
+
+```sh
+# macOS only. Mounts and detaches two kinds of temporary HFS+ volumes.
+cargo test --locked -p plaud-library --test library disk_images -- --ignored
+# Build the CLI first. Uses a fresh model and an invalid input file.
+PLAUD_PANEL_INTEGRATION=1 xcrun swift test --package-path tools/HardwarePanel
+# Separate external-file test. Follow the firmware guide and set the local path first.
+cargo test --locked -p plaud-firmware v67585_reaches -- --ignored --nocapture
+```
+
+The volume tests exercise a full disk during replacement and a case-only rename on both case-sensitive and case-insensitive filesystems. The V67585 test passes only when it reproduces the known stop. It cannot satisfy the boot requirement.
+
+Source builds used stable Rust, UniFFI 0.33.0, the four Android ABIs, arm64 iOS device, arm64 and x86_64 iOS simulator, and arm64 and x86_64 macOS libraries. The host ran on Apple silicon. Intel execution, distribution signing, optimized release packages and remote publication were not exercised. The standalone Android debug consumer initially exhausted Gradle's default 512 MiB buffer budget with four ABIs. Giving that project the same 3 GiB heap as the main app allowed the full build to finish.
 
 ## Mobile tests and observed screens
 
@@ -75,19 +89,21 @@ The [Android route table](../android/VERIFICATION.md) and [iOS route table](../a
 
 | Route | Android | iOS |
 | --- | --- | --- |
-| Welcome | English, local model and remote connection | Korean, local model |
-| Sign in | Opened without entering credentials | Opened without entering credentials |
-| Choose device | Requires authorized BLE access | Requires authorized BLE access |
+| Welcome | English, local model and remote connection | English and Korean, local model |
+| Sign in | Synthetic success, password refusal and offline error | Opened without entering credentials |
+| Choose device | Injected discovery, selection, registration consent and permission recovery | Hosted real picker with synthetic owner, permission recovery, duplicate filtering and late callbacks |
 | Recordings | Button recording, pause, resume, stop, automatic download, live listening, recovery | Button recording, pause, resume, stop and a 48-second entry. Controller test checked automatic download and recovery. |
-| Recording detail | Opened and started playback. Control changed to pause. | Detail navigation timed out in device automation. Core Audio decode tested separately. |
-| Device | Opened, inspected status | UI unverified |
-| Rename | Renamed a local copy to Studio take | Controller test only |
-| Settings | Opened and navigated to Trash | UI unverified |
-| Trash | Trashed and restored a local copy | Controller test only |
+| Recording detail | Played, verified copies and checked the renamed copy after device deletion | Played, observed pause control, cancelled then confirmed device deletion, retained playback |
+| Device | Opened, inspected status | Opened via tab |
+| Rename | Renamed a local copy to Studio take | Edited the title, saved Studio take and checked the detail title |
+| Settings | Opened and navigated to Trash | Opened and navigated to Trash |
+| Trash | Trashed and restored a local copy | Opened empty state. Controller tested moving and restoring local audio. |
 
 The Android local run produced a 29-second item. The external run used `plaud serve --port 0 --recordings 3,8`. In the [sanitized event log](migration/android-bridge.tsv), sequence 52 reports a button recording, 67 requests live data, 69–71 show live transfer followed by stop, and 100–105 show a completed file transfer. The app downloaded the 39-second item. Changing the model battery and dropping GATT produced disconnect at 141 and a fresh connection at 143. The standalone consumer displayed a verified three-second download. The log contains event types, command IDs, lengths and transitions only.
 
-For an isolated iOS simulator, set `SIMLOCK_IOS_DEVICE_SET` to the expanded path in `drivers.ios.deviceRoot`. Passing the device set name instead of the directory prevented Xcode from resolving the test destination. The iOS simulator needed a locally signed build for the Keychain test. On the signed build, automated UI snapshots timed out twice while opening detail. The project tests ran separately. They updated and removed an isolated Keychain item, decoded downloaded and live Ogg Opus, observed a button recording, verified the automatic copy, renamed it, moved it to trash, restored it and recovered after a forced link drop. Initial synchronization with 12, 95 and 34 seconds of audio exceeded the test deadline in an earlier build. After batching file writes, all five tests passed with both the short and long seeds. Xcode still reported a priority inversion while waiting on the test transport. The model plays synthetic silence. No listening-quality claim follows from a playback button or a decoder assertion.
+For an isolated iOS simulator, set `SIMLOCK_IOS_DEVICE_SET` to the expanded path in `drivers.ios.deviceRoot`. Passing the device set name instead of the directory prevented Xcode from resolving the test destination. Keep signing enabled for Keychain. The original detail timeout reproduced in the player. Keeping preparation in one stable SwiftUI row let the UI test complete. The test passed with the short and long host seed configurations. The UI journey creates its own local model. The external bridge test uses the host seed.
+
+The iOS tests also updated and removed an isolated Keychain item, decoded downloaded and live Ogg Opus, observed a button recording, verified the automatic copy, interrupted and resumed a transfer, renamed audio, moved it to trash, restored it and recovered after a forced link drop. Xcode still reported a priority inversion in the test transport and a main-thread responsiveness warning during playback. The model plays synthetic silence. The decoder and UI assertions cannot establish listening quality.
 
 ## Compare observations
 
@@ -95,6 +111,6 @@ Use `python3 scripts/verification/matrix.py docs/migration/renode.json .verifica
 
 ## What still blocks review
 
-Follow the [firmware guide](firmware.md) to check the available source, then run the separate [Renode check](renode.md). Missing, empty and unsupported local inputs stop with guidance. The verified profile list is empty. The only supported device simulator today is the explicit Rust model. This PR still requires an authorized build, board and peripherals, observed boot, a bridge driven by manufacturer code, and recording, file transfer, restart and CPU-halt checks on both apps.
+Follow the [firmware guide](firmware.md) and [Renode procedure](renode.md). Missing, empty and unsupported files stop with guidance. V67585 reaches application startup. No verified executable ROM, complete board or peripheral trace is available. This PR still requires cold boot, a manufacturer-driven bridge, recording, file transfer, restart and CPU-halt checks with both native apps.
 
-Also reconcile the [unverified test rows](migration/tests.tsv) and verify remaining native flows including permission recovery, sharing, sign-out and relaunch. A working model and a compiled screen are insufficient evidence of parity. Keep this PR in Draft until all non-physical acceptance checks pass.
+The [case ledger](migration/tests.tsv) has no unassigned cases. Real system permission dialogs, actual owner sign-in, external share targets and exhaustive lifecycle and localization behavior remain outside the synthetic evidence above. [Issue 16](https://github.com/hyperlapse122/plaud/issues/16) covers physical BLE only. Keep this PR in Draft until all non-physical acceptance checks pass.

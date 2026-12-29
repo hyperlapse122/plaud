@@ -5,7 +5,7 @@
 Run these commands from the repository root after generating the Android and host bindings with [the build commands](README.md).
 
 ```sh
-android/gradlew -p android :app:testDebugUnitTest :host-testing:test
+android/gradlew -p android :sdk:testDebugUnitTest :app:testDebugUnitTest :host-testing:test
 android/gradlew -p android :sdk:publish :testing:publish :host-testing:publish
 android/gradlew -p android/host-consumer test
 android/gradlew -p android/consumer assembleDebug assembleDebugAndroidTest
@@ -24,6 +24,8 @@ android/gradlew -p android/consumer connectedDebugAndroidTest
 The bridge test skips when no bridge arguments are supplied. Start a fresh host emulator and pass its endpoint and token to the test runner as `gattUrl` and `gattToken`. Use `ws://10.0.2.2:PORT/gatt` for an Android emulator. It exercises the HTTP control API and the WebSocket GATT transport against the same host model.
 
 The [Renode probe](../docs/renode.md#run-the-native-test-clients) uses its own instrumentation arguments and an isolated guest. It is skipped during model tests. On API 37 use the declared Espresso 3.7.0 dependency in the app test target.
+
+The SDK test task uses Robolectric and controlled Bluetooth callbacks. The [owner instrumentation suite](app/src/androidTest/kotlin/dev/h82/plaud/example/OwnerSessionTest.kt) provides an isolated account store, synthetic discovery and a model GATT connection. It drives the real Compose screens through sign-in, registration consent, recovery and transfer. It never submits credentials to an account server. Run these tests alongside the independent [navigation suite](app/src/androidTest/kotlin/dev/h82/plaud/example/ExampleNavigationTest.kt).
 
 ## Screen mapping
 
