@@ -113,6 +113,7 @@
     <string name="storage">Storage</string>
     <string name="trash">Trash</string>
     <string name="free_up">Free up the device</string>
+    <string name="partial_deletion">Only some recordings were deleted. Check the list before trying again.</string>
     <string name="free_up_note">Deletes recordings from the Note Pro that have a checked copy on this phone.</string>
     <plurals name="free_up_title">
         <item quantity="one">Delete %1$d recording from the device?</item>

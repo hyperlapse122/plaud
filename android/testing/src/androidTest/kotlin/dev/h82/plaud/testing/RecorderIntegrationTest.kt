@@ -7,6 +7,7 @@ import dev.h82.plaud.Gatt
 import dev.h82.plaud.LiveAudio
 import dev.h82.plaud.PlaudClient
 import dev.h82.plaud.PlaudException
+import dev.h82.plaud.notePro
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
@@ -132,6 +133,10 @@ class RecorderIntegrationTest {
         val credential = checkNotNull(token)
         Bridge(endpoint, credential).use { bridge ->
             control(bridge.status())
+            val data = bridge.scan(5_000u, object : ScanObserver {
+                override fun unavailable() = Unit
+            })
+            assertEquals(67585u, notePro(data)?.versionCode)
             TestLink.remote(endpoint, credential).use { first ->
                 try {
                     client.connectTest(TestGatt(first))

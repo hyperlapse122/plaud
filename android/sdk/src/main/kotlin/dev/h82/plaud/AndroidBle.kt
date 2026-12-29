@@ -2,6 +2,7 @@ package dev.h82.plaud
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
@@ -14,14 +15,23 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runInterruptible
 import java.io.IOException
 import java.util.UUID
@@ -38,6 +48,9 @@ private const val REQUESTED_MTU = 517
 private const val MINIMUM_MTU = 244
 private const val NOTIFICATION_QUEUE_CAPACITY = 1024
 private const val CONNECT_TIMEOUT_SECONDS = 12L
+private const val CONNECT_ATTEMPTS = 6
+private const val RETRY_DELAY_MS = 400L
+private val TRANSIENT_CONNECT_STATUSES = setOf(62, 133, 147)
 private const val OPERATION_TIMEOUT_SECONDS = 5L
 private val SERVICE = bluetoothUuid("1910")
 private val NOTIFY = bluetoothUuid("2bb0")
@@ -86,10 +99,46 @@ class AndroidBle(context: Context) {
         }
     }
 
-    /** Collection owns the scan. Cancel collection to stop, including when a screen closes. */
-    fun scan(): Flow<NearbyNotePro> = callbackFlow {
-        requireAvailable()
-        val scanner = adapter?.bluetoothLeScanner ?: throw BleUnavailableException(BleAvailability.BLUETOOTH_OFF)
+    /** Scans while Bluetooth is on. Cancel collection to stop observing and scanning. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun scan(): Flow<NearbyNotePro> = bluetoothPower().distinctUntilChanged().flatMapLatest { enabled ->
+        if (enabled) scanWhileEnabled() else emptyFlow()
+    }
+
+    private fun bluetoothPower(): Flow<Boolean> = callbackFlow {
+        val available = availability()
+        if (available != BleAvailability.AVAILABLE && available != BleAvailability.BLUETOOTH_OFF) {
+            throw BleUnavailableException(available)
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+                when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                    BluetoothAdapter.STATE_ON -> trySend(true)
+                    BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> trySend(false)
+                }
+            }
+        }
+        val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            context.registerReceiver(receiver, filter)
+        }
+        trySend(adapter?.isEnabled == true)
+        awaitClose { context.unregisterReceiver(receiver) }
+    }
+
+    private fun scanWhileEnabled(): Flow<NearbyNotePro> = callbackFlow {
+        val scanner = when (val available = availability()) {
+            BleAvailability.AVAILABLE -> adapter?.bluetoothLeScanner
+            BleAvailability.BLUETOOTH_OFF -> null
+            else -> throw BleUnavailableException(available)
+        }
+        if (scanner == null) {
+            channel.close()
+            return@callbackFlow
+        }
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) = publish(result)
 
@@ -98,10 +147,11 @@ class AndroidBle(context: Context) {
             }
 
             override fun onScanFailed(errorCode: Int) {
-                close(IOException("Bluetooth LE scan failed ($errorCode)."))
+                if (adapter?.isEnabled == true) close(IOException("Bluetooth LE scan failed ($errorCode)."))
             }
 
             private fun publish(result: ScanResult) {
+                if (!isActive) return
                 val data = result.scanRecord?.getManufacturerSpecificData(COMPANY_ID) ?: return
                 val manufacturer = byteArrayOf(COMPANY_ID.toByte(), (COMPANY_ID shr 8).toByte()) + data
                 val advertisement = notePro(manufacturer) ?: return
@@ -110,12 +160,30 @@ class AndroidBle(context: Context) {
         }
         val filter = ScanFilter.Builder().setManufacturerData(COMPANY_ID, byteArrayOf()).build()
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        scanner.startScan(listOf(filter), settings, callback)
+        try {
+            scanner.startScan(listOf(filter), settings, callback)
+        } catch (error: IllegalStateException) {
+            if (adapter?.isEnabled != false) throw error
+            channel.close()
+            return@callbackFlow
+        }
         awaitClose { runCatching { scanner.stopScan(callback) } }
     }
 
     /** Opens a fresh transport with notifications enabled and at least a 244-byte MTU. */
     suspend fun open(device: NearbyNotePro): Gatt {
+        repeat(CONNECT_ATTEMPTS - 1) {
+            try {
+                return openOnce(device)
+            } catch (error: GattConnectException) {
+                if (error.status !in TRANSIENT_CONNECT_STATUSES) throw error
+                delay(RETRY_DELAY_MS)
+            }
+        }
+        return openOnce(device)
+    }
+
+    private suspend fun openOnce(device: NearbyNotePro): Gatt {
         requireAvailable()
         val link = AndroidGatt()
         var opened = false
@@ -134,6 +202,8 @@ class AndroidBle(context: Context) {
     }
 }
 
+private class GattConnectException(val status: Int) : IOException("The Bluetooth connection failed ($status).")
+
 @SuppressLint("MissingPermission")
 private class AndroidGatt : BluetoothGattCallback(), Gatt {
     private val native = AtomicReference<BluetoothGatt?>()
@@ -150,11 +220,9 @@ private class AndroidGatt : BluetoothGattCallback(), Gatt {
         val gatt = device.connectGatt(context, false, this, BluetoothDevice.TRANSPORT_LE)
             ?: throw IOException("Could not open the Bluetooth connection.")
         native.set(gatt)
-        if (closed.get()) {
-            closeNative()
-            throw IOException("The Bluetooth connection closed.")
-        }
+        if (closed.get()) closeNative()
         await(connected, CONNECT_TIMEOUT_SECONDS)
+        if (closed.get()) throw IOException("The Bluetooth connection closed.")
         if (!gatt.discoverServices()) throw IOException("Could not discover the Note Pro service.")
         await(discovered, OPERATION_TIMEOUT_SECONDS)
         val service = gatt.getService(SERVICE) ?: throw IOException("The Note Pro service is missing.")
@@ -182,8 +250,10 @@ private class AndroidGatt : BluetoothGattCallback(), Gatt {
     }
 
     override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
-        if (status != BluetoothGatt.GATT_SUCCESS || newState == BluetoothProfile.STATE_DISCONNECTED) {
-            disconnect()
+        if (status != BluetoothGatt.GATT_SUCCESS) {
+            closeLink(GattConnectException(status))
+        } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+            closeLink()
         } else if (newState == BluetoothProfile.STATE_CONNECTED) {
             connected.complete(Unit)
         }
@@ -251,10 +321,12 @@ private class AndroidGatt : BluetoothGattCallback(), Gatt {
         }
     }
 
-    override fun disconnect() {
+    override fun disconnect() = closeLink()
+
+    private fun closeLink(connectError: IOException? = null) {
         if (!closed.compareAndSet(false, true)) return
         val lost = IOException("The Bluetooth connection closed.")
-        connected.completeExceptionally(lost)
+        connected.completeExceptionally(connectError ?: lost)
         discovered.completeExceptionally(lost)
         mtu.completeExceptionally(lost)
         subscribed.completeExceptionally(lost)
@@ -280,7 +352,9 @@ private class AndroidGatt : BluetoothGattCallback(), Gatt {
         try {
             future.get(seconds, TimeUnit.SECONDS)
         } catch (error: ExecutionException) {
-            throw IOException(error.cause?.message, error.cause)
+            val cause = error.cause
+            if (cause is IOException) throw cause
+            throw IOException(cause?.message, cause)
         } catch (error: TimeoutException) {
             throw IOException("The Note Pro did not answer in time.", error)
         }

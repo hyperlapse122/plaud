@@ -33,7 +33,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.h82.plaud.BleAvailability
-import dev.h82.plaud.NearbyNotePro
 
 internal class BluetoothRecovery(
     val request: () -> Unit,
@@ -52,7 +51,7 @@ internal fun rememberBluetoothRecovery(session: PlaudSession): BluetoothRecovery
         }
     }
     return BluetoothRecovery(
-        request = { permissions.launch(session.bluetooth.requiredPermissions.toTypedArray()) },
+        request = { permissions.launch(session.requiredPermissions.toTypedArray()) },
         appSettings = {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
         },
@@ -190,7 +189,7 @@ private fun PasswordField(
 
 @Composable
 internal fun ChooseDevice(state: SessionState, session: PlaudSession, recovery: BluetoothRecovery) {
-    var registration by remember { mutableStateOf<NearbyNotePro?>(null) }
+    var registration by remember { mutableStateOf<RecorderCandidate?>(null) }
     val connecting = state.link == LinkState.CONNECTING
     LaunchedEffect(Unit) { session.scan() }
     Page(

@@ -20,12 +20,17 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     publishing { singleVariant("release") { withSourcesJar() } }
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("org.mockito:mockito-core:5.20.0")
+    testImplementation("org.robolectric:robolectric:4.16.1")
 }
 
 val verifyBindings by tasks.registering {

@@ -49,6 +49,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.flow.drop
 
 class MainActivity : ComponentActivity() {
     private val session get() = (application as PlaudApplication).session
@@ -110,7 +111,7 @@ private fun PlaudTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun PlaudApp(session: PlaudSession) {
+internal fun PlaudApp(session: PlaudSession) {
     val state by session.state.collectAsStateWithLifecycle()
     Surface(
         Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
@@ -167,7 +168,10 @@ private fun LibraryNavigation(state: SessionState, session: PlaudSession) {
     val tabRoot = destination?.route == activeTab?.route
     val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() >= 720.dp }
     val context = LocalContext.current
-    LaunchedEffect(destination?.route) { session.clearIssue() }
+    // The first destination can appear after reconnection has already failed.
+    LaunchedEffect(nav) {
+        nav.currentBackStackEntryFlow.drop(1).collect { session.clearIssue() }
+    }
     val goBack: () -> Unit = { nav.popBackStack() }
 
     Row(Modifier.fillMaxSize()) {

@@ -35,6 +35,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.9.1")
     implementation("androidx.media3:media3-session:1.9.1")
     testImplementation("junit:junit:4.13.2")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation(platform("androidx.compose:compose-bom:2025.10.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")

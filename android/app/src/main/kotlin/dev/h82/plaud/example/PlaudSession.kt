@@ -5,19 +5,16 @@ import android.content.Intent
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.core.content.edit
-import dev.h82.plaud.AndroidBle
 import dev.h82.plaud.BleAvailability
 import dev.h82.plaud.BleUnavailableException
 import dev.h82.plaud.DeviceStatus
 import dev.h82.plaud.Gatt
-import dev.h82.plaud.NearbyNotePro
 import dev.h82.plaud.PlaudClient
 import dev.h82.plaud.PlaudException
 import dev.h82.plaud.Progress
 import dev.h82.plaud.Recording
 import dev.h82.plaud.testing.TestGatt
 import dev.h82.plaud.testing.TestLink
-import java.io.File
 import java.io.IOException
 import java.net.URI
 import kotlinx.coroutines.CancellationException
@@ -54,7 +51,7 @@ internal data class SessionState(
     val serial: String? = null,
     val availability: BleAvailability = BleAvailability.AVAILABLE,
     val scanning: Boolean = false,
-    val nearby: List<NearbyNotePro> = emptyList(),
+    val nearby: List<RecorderCandidate> = emptyList(),
     val link: LinkState = LinkState.OFF,
     val status: DeviceStatus? = null,
     val statusAt: Long = 0,
@@ -74,16 +71,20 @@ internal data class SessionState(
 }
 
 private sealed interface Connection {
-    data class Physical(val serial: String, val first: NearbyNotePro? = null, val register: Boolean = false) : Connection
+    data class Physical(val serial: String, val first: RecorderCandidate? = null, val register: Boolean = false) : Connection
     data object Local : Connection
     class Remote(val endpoint: URI, val token: String) : Connection
 }
 
-internal class PlaudSession(private val app: Application) {
-    val bluetooth = AndroidBle(app)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+internal class PlaudSession(
+    private val app: Application,
+    private val environment: SessionEnvironment = PhoneEnvironment(app),
+) {
+    val requiredPermissions get() = environment.requiredPermissions
+    private val lifetime = SupervisorJob()
+    private val scope = CoroutineScope(lifetime + Dispatchers.Main.immediate)
     private val operations = Mutex()
-    private val secrets = SecretStore(app)
+    private val secrets = environment.secrets
     private val prefs = app.getSharedPreferences("plaud-preferences", Application.MODE_PRIVATE)
     private val mutable = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> = mutable
@@ -105,12 +106,19 @@ internal class PlaudSession(private val app: Application) {
 
     init { initialize() }
 
+    suspend fun close() {
+        disconnect()
+        lifetime.cancelAndJoin()
+        withContext(Dispatchers.IO) { client?.destroy() }
+        client = null
+    }
+
     fun initialize() {
         action(R.string.start_failed) {
             mutable.update { it.copy(stage = Stage.STARTING) }
             try {
                 val (restored, saved, signedIn) = withContext(Dispatchers.IO) {
-                    val next = newClient(Source.REAL)
+                    val next = environment.client(Source.REAL)
                     try {
                         val data = secrets.read()
                         try {
@@ -131,7 +139,7 @@ internal class PlaudSession(private val app: Application) {
                     it.copy(
                         stage = if (saved != null) Stage.READY else if (signedIn) Stage.CHOOSE else Stage.WELCOME,
                         serial = saved,
-                        availability = bluetooth.availability(),
+                        availability = environment.availability(),
                         policyAutoDownload = prefs.getBoolean("auto-download", true),
                     )
                 }
@@ -167,7 +175,7 @@ internal class PlaudSession(private val app: Application) {
     }
 
     fun readAvailability(): BleAvailability {
-        val level = bluetooth.availability()
+        val level = environment.availability()
         mutable.update { it.copy(availability = level) }
         return level
     }
@@ -187,7 +195,7 @@ internal class PlaudSession(private val app: Application) {
         action(R.string.problems_server) {
             if (state.value.source != Source.REAL) {
                 connectJob?.join()
-                replaceClient(withContext(Dispatchers.IO) { newClient(Source.REAL) })
+                replaceClient(withContext(Dispatchers.IO) { environment.client(Source.REAL) })
             }
             call {
                 try {
@@ -216,7 +224,7 @@ internal class PlaudSession(private val app: Application) {
             mutable.update { it.copy(scanning = true, nearby = emptyList(), issue = null) }
             try {
                 withTimeoutOrNull(SCAN_MS) {
-                    bluetooth.scan().collect { device ->
+                    environment.scan().collect { device ->
                         mutable.update { current ->
                             val latest = current.nearby.associateBy { it.advertisement.serial }.toMutableMap()
                             latest[device.advertisement.serial] = device
@@ -235,7 +243,7 @@ internal class PlaudSession(private val app: Application) {
 
     fun stopScan() { scanJob?.cancel() }
 
-    fun choose(device: NearbyNotePro, register: Boolean) {
+    fun choose(device: RecorderCandidate, register: Boolean) {
         if (state.value.stage != Stage.CHOOSE || desired != null || readAvailability() != BleAvailability.AVAILABLE) return
         val scan = scanJob
         stopScan()
@@ -257,7 +265,7 @@ internal class PlaudSession(private val app: Application) {
         if (state.value.stage != Stage.WELCOME || desired != null) return
         action(if (source == Source.REMOTE) R.string.bridge_failed else R.string.device_link_issue) {
             connectJob?.join()
-            val next = withContext(Dispatchers.IO) { newClient(source) }
+            val next = withContext(Dispatchers.IO) { environment.client(source) }
             replaceClient(next)
             mutable.update { it.copy(source = source, recordings = emptyList(), verified = emptySet()) }
             startConnection(connection)
@@ -292,7 +300,7 @@ internal class PlaudSession(private val app: Application) {
         stopMonitoring()
         closeTransport()
         mutable.update { it.copy(link = LinkState.OFF, status = null, verified = emptySet()) }
-        app.stopService(Intent(app, ConnectionService::class.java))
+        environment.retainConnection(false)
     }
 
     private var testChoice: Connection? = null
@@ -308,8 +316,11 @@ internal class PlaudSession(private val app: Application) {
         previous?.cancel()
         mutable.update { it.copy(link = LinkState.CONNECTING, issue = null, transferIssue = null) }
         connectJob = scope.launch {
-            previous?.join()
-            priorScan?.join()
+            // A replacement may itself be cancelled before its predecessor finishes opening.
+            withContext(NonCancellable) {
+                previous?.join()
+                priorScan?.join()
+            }
             keepConnected(choice)
         }
     }
@@ -317,7 +328,7 @@ internal class PlaudSession(private val app: Application) {
     private fun startForeground() {
         if (!visible || retained) return
         try {
-            app.startForegroundService(Intent(app, ConnectionService::class.java))
+            environment.retainConnection(true)
         } catch (_: IllegalStateException) {
             mutable.update { it.copy(issue = R.string.foreground_unavailable) }
         } catch (_: SecurityException) {
@@ -336,7 +347,7 @@ internal class PlaudSession(private val app: Application) {
                     is Connection.Physical -> {
                         val device = first ?: find(choice.serial)
                         mutable.update { it.copy(link = LinkState.CONNECTING) }
-                        val gatt = bluetooth.open(device)
+                        val gatt = device.open()
                         activeTransport = gatt
                         val status = call {
                             val current = connect(gatt, device.manufacturerData, first != null && choice.register)
@@ -379,13 +390,14 @@ internal class PlaudSession(private val app: Application) {
                 mutable.update { it.copy(link = if (stop) LinkState.OFF else LinkState.WAITING, status = null, verified = emptySet(), issue = message) }
                 if (stop) {
                     if (!setupFailed && message in setOf(
+                            R.string.problems_bluetooth_denied,
                             R.string.problems_account_rejected,
                             R.string.problems_bound_elsewhere,
                             R.string.problems_sign_in_expired,
                         )
                     ) manuallyDisconnected = true
                     desired = null
-                    app.stopService(Intent(app, ConnectionService::class.java))
+                    environment.retainConnection(false)
                     return
                 }
             } finally {
@@ -413,9 +425,9 @@ internal class PlaudSession(private val app: Application) {
         }
     }
 
-    private suspend fun find(serial: String): NearbyNotePro {
+    private suspend fun find(serial: String): RecorderCandidate {
         mutable.update { it.copy(link = LinkState.SEARCHING) }
-        return withTimeoutOrNull(SCAN_MS) { bluetooth.scan().first { it.advertisement.serial == serial } }
+        return withTimeoutOrNull(SCAN_MS) { environment.scan().first { it.advertisement.serial == serial } }
             ?: throw AppProblem(R.string.problems_device_not_found)
     }
 
@@ -649,7 +661,7 @@ internal class PlaudSession(private val app: Application) {
     fun emptyTrash() = libraryAction { emptyTrash() }
 
     fun deleteFromDevice(ids: Collection<UInt>) = libraryAction {
-        ids.forEach { deleteFromDevice(it) }
+        deleteVerifiedRecordings(ids.toList())
     }
 
     fun deleteWithoutCopy(id: UInt, expectedSize: UInt) = libraryAction { deleteWithoutCopy(id, expectedSize) }
@@ -698,7 +710,7 @@ internal class PlaudSession(private val app: Application) {
             }
             testChoice = null
             app.stopService(Intent(app, AudioPlaybackService::class.java))
-            replaceClient(withContext(Dispatchers.IO) { newClient(Source.REAL) })
+            replaceClient(withContext(Dispatchers.IO) { environment.client(Source.REAL) })
             mutable.update {
                 SessionState(
                     stage = Stage.WELCOME,
@@ -714,7 +726,7 @@ internal class PlaudSession(private val app: Application) {
         action(R.string.save_failed) {
             withContext(Dispatchers.IO) { secrets.clear() }
             mutable.update { it.copy(stage = Stage.WELCOME) }
-            replaceClient(withContext(Dispatchers.IO) { newClient(Source.REAL) })
+            replaceClient(withContext(Dispatchers.IO) { environment.client(Source.REAL) })
         }
     }
 
@@ -771,16 +783,6 @@ internal class PlaudSession(private val app: Application) {
         operations.withLock { checkNotNull(client).operation() }
     }
 
-    private fun newClient(source: Source): PlaudClient {
-        val directory = when (source) {
-            Source.REAL -> File(app.filesDir, "plaud")
-            Source.LOCAL -> File(app.noBackupFilesDir, "simulation")
-            Source.REMOTE -> File(app.noBackupFilesDir, "bridge")
-        }
-        check(directory.isDirectory || directory.mkdirs())
-        return PlaudClient(directory.absolutePath)
-    }
-
     private fun saveSecrets(client: PlaudClient) {
         val data = checkNotNull(client.exportSecrets()) { "The SDK did not export the signed-in account." }
         try {
@@ -815,6 +817,7 @@ private class AppProblem(@get:StringRes val resource: Int) : IOException()
 private fun problem(error: Exception, @StringRes fallback: Int): Int {
     when (error) {
         is AppProblem -> return error.resource
+        is PlaudException.PartialDeletion -> return R.string.partial_deletion
         is PlaudException.AccountRejected -> return R.string.problems_account_rejected
         is PlaudException.Cancelled -> return R.string.problems_transfer_stopped
         is PlaudException.Disconnected -> return R.string.problems_disconnected

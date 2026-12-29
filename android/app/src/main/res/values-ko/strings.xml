@@ -113,6 +113,7 @@
     <string name="storage">저장 공간</string>
     <string name="trash">휴지통</string>
     <string name="free_up">기기 공간 확보</string>
+    <string name="partial_deletion">일부 녹음만 삭제했습니다. 다시 시도하기 전에 목록을 확인하세요.</string>
     <string name="free_up_note">이 휴대폰에 확인된 사본이 있는 녹음을 Note Pro에서 삭제합니다.</string>
     <plurals name="free_up_title">
         <item quantity="other">기기에서 녹음 %1$d개를 삭제할까요?</item>

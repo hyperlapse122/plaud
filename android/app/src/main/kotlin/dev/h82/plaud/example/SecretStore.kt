@@ -12,12 +12,18 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal class SecretStore(context: Context) {
+internal interface AccountStore {
+    fun read(): ByteArray?
+    fun write(data: ByteArray)
+    fun clear()
+}
+
+internal class SecretStore(context: Context) : AccountStore {
     private val encrypted = AtomicFile(File(context.noBackupFilesDir, "plaud-account"))
     private val alias = "dev.h82.plaud.example.account"
     private val keyStore get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
-    fun read(): ByteArray? {
+    override fun read(): ByteArray? {
         val bytes = try {
             encrypted.readFully()
         } catch (_: FileNotFoundException) {
@@ -33,7 +39,7 @@ internal class SecretStore(context: Context) {
         return cipher.doFinal(bytes, 1 + NONCE_SIZE, bytes.size - 1 - NONCE_SIZE)
     }
 
-    fun write(data: ByteArray) {
+    override fun write(data: ByteArray) {
         val key = keyStore.getKey(alias, null) as? SecretKey ?: createKey()
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key)
@@ -49,7 +55,7 @@ internal class SecretStore(context: Context) {
         }
     }
 
-    fun clear() {
+    override fun clear() {
         keyStore.deleteEntry(alias)
         encrypted.delete()
     }
