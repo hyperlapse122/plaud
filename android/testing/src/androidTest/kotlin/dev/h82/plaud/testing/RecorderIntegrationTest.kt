@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 import org.json.JSONTokener
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -151,6 +152,27 @@ class RecorderIntegrationTest {
                 } finally {
                     client.disconnect()
                 }
+            }
+        }
+    }
+
+    @Test
+    fun renodeGuestUART() {
+        val args = InstrumentationRegistry.getArguments()
+        val url = args.getString("renodeUrl")
+        val token = args.getString("renodeToken")
+        assumeTrue("Run the separate Renode guest check in docs/renode.md.", url != null && token != null)
+        val challenge = checkNotNull(args.getString("renodeChallenge")).toUShort().toInt()
+        TestLink.remote(checkNotNull(url), checkNotNull(token)).use { link ->
+            try {
+                val bytes = listOf(challenge shr 8, challenge and 255)
+                for ((index, byte) in bytes.withIndex()) {
+                    assertTrue(link.write(byteArrayOf(byte.toByte())))
+                    val expected = byteArrayOf((index + 1).toByte(), (byte xor 0xa5).toByte())
+                    assertArrayEquals(expected, link.receive(5000u))
+                }
+            } finally {
+                link.disconnect()
             }
         }
     }

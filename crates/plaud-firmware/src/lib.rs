@@ -13,6 +13,24 @@ struct ImageFingerprint {
     sha256: String,
 }
 
+// An owner report can help identify an update, but cannot authorize its execution.
+// The source and the limits of this observation are in docs/firmware.md.
+const REPORTED_170: (u64, &str) = (
+    7_632_016,
+    "493afef5c7efe30fefd26c686e4537493ec652001eb8174e8082cf3aceb23a2e",
+);
+
+impl ImageFingerprint {
+    fn rejection_reason(&self) -> &'static str {
+        if (self.bytes, self.sha256.as_str()) == REPORTED_170 {
+            "The file matches a third-party report for the Note Pro V1.7.0 OTA package (67328). \
+             No manufacturer digest or boot profile has been verified for this package."
+        } else {
+            "No verified Plaud Note Pro release or supported runtime is available."
+        }
+    }
+}
+
 /// Checks a local firmware input before execution. No Plaud release is currently supported.
 pub fn run(path: &Path) -> Result<(), String> {
     let reason = match fingerprint(path) {
@@ -25,9 +43,10 @@ pub fn run(path: &Path) -> Result<(), String> {
                     .map_err(|e| format!("{e} See docs/firmware.md."));
             }
             format!(
-                "Unverified Plaud firmware file {path:?} ({} bytes, SHA-256 {}). \
-                 No verified Plaud Note Pro release or supported runtime is available.",
-                image.bytes, image.sha256
+                "Unverified Plaud firmware file {path:?} ({} bytes, SHA-256 {}). {}",
+                image.bytes,
+                image.sha256,
+                image.rejection_reason()
             )
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -85,4 +104,27 @@ fn check_file(metadata: &fs::Metadata) -> io::Result<()> {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "File is empty"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reported_package_requires_both_fields_and_grants_no_execution_profile() {
+        let (bytes, sha256) = REPORTED_170;
+        let mut input = ImageFingerprint {
+            bytes,
+            sha256: sha256.into(),
+        };
+        assert!(input.rejection_reason().contains("V1.7.0"));
+        assert!(!PROFILES
+            .iter()
+            .any(|profile| (profile.bytes, profile.sha256) == REPORTED_170));
+        input.bytes -= 1;
+        assert!(!input.rejection_reason().contains("V1.7.0"));
+        input.bytes = bytes;
+        input.sha256.replace_range(..1, "0");
+        assert!(!input.rejection_reason().contains("V1.7.0"));
+    }
 }

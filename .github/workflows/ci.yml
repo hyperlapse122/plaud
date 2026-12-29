@@ -47,6 +47,8 @@ jobs:
       - run: python3 tools/bindings.py host --debug
       - run: python3 tools/bindings.py android --debug
       - run: bash tools/check-android.sh
+      - name: Build the JVM guest test client
+        run: scripts/verification/renode/kotlin/build.sh
   apple:
     runs-on: macos-latest
     steps:
@@ -58,3 +60,5 @@ jobs:
       - run: python3 tools/bindings.py host --debug
       - run: python3 tools/bindings.py apple --debug
       - run: bash tools/check-apple.sh
+      - name: Build the Swift guest test client
+        run: xcrun swift build --package-path scripts/verification/renode/swift --scratch-path "$PWD/target/verification/renode/swift" -c release

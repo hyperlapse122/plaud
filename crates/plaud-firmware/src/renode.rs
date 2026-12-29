@@ -11,6 +11,9 @@ use std::{
     time::Duration,
 };
 
+#[cfg(test)]
+mod probe;
+
 static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
 /// Each entry is compiled into this crate after its board and source have been verified.
@@ -62,9 +65,9 @@ struct Runtime {
 }
 
 impl Runtime {
-    fn start(board: &str, input: &Path, expected: &Profile) -> Result<Self, String> {
+    fn start(input: &Path, expected: &Profile) -> Result<Self, String> {
         let directory = RunDirectory::new()?;
-        fs::write(directory.0.join("board.repl"), board)
+        fs::write(directory.0.join("board.repl"), expected.board)
             .map_err(|error| format!("Could not prepare the board. {error}"))?;
         let copy = directory.0.join("firmware.bin");
         let mut options = OpenOptions::new();
@@ -186,7 +189,7 @@ impl Drop for Runtime {
 }
 
 pub(crate) fn run_verified(path: &Path, profile: &Profile) -> Result<(), String> {
-    let mut runtime = Runtime::start(profile.board, path, profile)?;
+    let mut runtime = Runtime::start(path, profile)?;
     runtime.command("start")?;
     let status = loop {
         if let Some(status) = runtime
@@ -234,7 +237,7 @@ gpio0: GPIOPort.NRF52840_GPIO @ sysbus 0x50000500
             board: BOARD,
             load_address: 0,
         };
-        match Runtime::start(BOARD, &file, &profile) {
+        match Runtime::start(&file, &profile) {
             Ok(_) => panic!("A changed file was accepted"),
             Err(error) => assert!(error.contains("changed while it was being prepared")),
         }
@@ -265,7 +268,7 @@ gpio0: GPIOPort.NRF52840_GPIO @ sysbus 0x50000500
             load_address: 0,
         };
         for _ in 0..2 {
-            let mut runtime = Runtime::start(BOARD, &file, &profile).unwrap();
+            let mut runtime = Runtime::start(&file, &profile).unwrap();
             let before = runtime
                 .command("sysbus ReadDoubleWord 0x50000514")
                 .unwrap()
@@ -285,7 +288,13 @@ gpio0: GPIOPort.NRF52840_GPIO @ sysbus 0x50000500
             assert!(!directory.exists());
         }
 
-        match Runtime::start("bad: Bogus.Bad @ sysbus 0", &file, &profile) {
+        match Runtime::start(
+            &file,
+            &Profile {
+                board: "bad: Bogus.Bad @ sysbus 0",
+                ..profile
+            },
+        ) {
             Ok(_) => panic!("An invalid board was accepted"),
             Err(error) => assert!(error.contains("Renode rejected"), "{error}"),
         }

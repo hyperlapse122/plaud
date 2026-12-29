@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sys
 
-ENVIRONMENTS = ("rust", "model", "firmware", "kotlin", "swift", "android", "ios", "hardware")
+ENVIRONMENTS = ("rust", "model", "synthetic", "firmware", "kotlin", "swift", "android", "ios", "hardware")
 LEGACY = {
     "simulated": "historical-simulated",
     "mac": "historical-mac",

@@ -1,0 +1,11 @@
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    -> cpu@0
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m4"
+    nvic: nvic
+flash: Memory.MappedMemory @ sysbus 0x0
+    size: 0x1000
+ram: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x1000
+gpio0: GPIOPort.NRF52840_GPIO @ sysbus 0x50000500
+uart: UART.PL011 @ sysbus 0x4000C000

@@ -12,4 +12,7 @@ sha2 = "0.10"
 libc = "0.2"
 
 [dev-dependencies]
+plaud-emulator = { path = "../plaud-emulator" }
+plaud-testing = { path = "../plaud-testing" }
+getrandom = "0.4"
 tempfile = "3"

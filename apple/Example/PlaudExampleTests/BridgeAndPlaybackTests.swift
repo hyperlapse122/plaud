@@ -64,6 +64,23 @@ final class BridgeAndPlaybackTests: XCTestCase {
         XCTAssertFalse(try client.recordings().isEmpty)
     }
 
+    func testRenodeGuestUART() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let url = env["PLAUD_RENODE_URL"], let token = env["PLAUD_RENODE_TOKEN"] else {
+            throw XCTSkip("Run the separate Renode guest check in docs/renode.md.")
+        }
+        let challenge = try XCTUnwrap(UInt16(env["PLAUD_RENODE_CHALLENGE"] ?? ""))
+        try await Task.detached(priority: .medium) {
+            let link = try TestLink.remote(url: url, token: token)
+            defer { link.disconnect() }
+            let bytes = [UInt8(challenge >> 8), UInt8(challenge & 255)]
+            for (index, byte) in bytes.enumerated() {
+                XCTAssertTrue(link.write(data: Data([byte])))
+                XCTAssertEqual(link.receive(timeoutMs: 5000), Data([UInt8(index + 1), byte ^ 0xa5]))
+            }
+        }.value
+    }
+
     private func makeClient() throws -> PlaudClient {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

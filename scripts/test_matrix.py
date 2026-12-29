@@ -30,6 +30,7 @@ class MatrixTest(unittest.TestCase):
 
     def test_current_and_historical_results_never_share_a_column(self):
         current = self.report("current.json", {"results": [
+            {"feature": "record | download", "environment": "synthetic", "status": "PASS", "evidence": "probe"},
             {"feature": "record | download", "environment": "firmware", "status": "BLOCKED", "reason": "No board"},
             {"feature": "record | download", "environment": "android", "status": "PASS", "evidence": "model session"},
         ]})
@@ -43,6 +44,7 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(row["android"]["evidence"], "model session")
         self.assertEqual(row["historical-android"]["evidence"], "old app")
         self.assertEqual(row["historical-mac"]["status"], "PASS")
+        self.assertEqual(row["synthetic"]["status"], "PASS")
         self.assertEqual(row["firmware"]["status"], "BLOCKED")
         self.assertEqual(row["hardware"]["status"], "NOT TESTED")
         self.assertIn("record \\| download", result.stdout)
@@ -60,7 +62,7 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(row["rust"]["status"], "NOT TESTED")
 
     def test_each_current_environment_has_its_own_result(self):
-        environments = ("rust", "model", "firmware", "kotlin", "swift", "android", "ios", "hardware")
+        environments = ("rust", "model", "synthetic", "firmware", "kotlin", "swift", "android", "ios", "hardware")
         report = self.report("all.json", {"results": [
             {"feature": "connect", "environment": name, "status": "PASS", "evidence": name + " proof"}
             for name in environments
