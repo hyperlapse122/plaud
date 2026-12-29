@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 mod gatt;
+mod guest;
+pub use guest::{GuestConnection, GuestListener};
 mod http;
 mod wire;
 
@@ -22,7 +24,7 @@ use tokio::{
 };
 use tokio_util::task::TaskTracker;
 
-use crate::gatt::Device;
+use crate::gatt::{Backend, Device};
 
 pub const DEFAULT_PORT: u16 = 47821;
 
@@ -50,15 +52,25 @@ impl State {
     }
 
     fn status(&self) -> Value {
-        self.device.lock().unwrap().model.status()
+        self.device
+            .lock()
+            .unwrap()
+            .backend
+            .model()
+            .map_or(Value::Null, Model::status)
     }
 
     fn events(&self, since: u64) -> Vec<Value> {
-        self.device.lock().unwrap().model.events(since)
+        self.device
+            .lock()
+            .unwrap()
+            .backend
+            .model()
+            .map_or_else(Vec::new, |m| m.events(since))
     }
 }
 
-/// A local Note Pro model with authenticated HTTP and WebSocket transports.
+/// An authenticated WebSocket server backed by a model or an external runtime.
 pub struct Server {
     state: Arc<State>,
     addr: SocketAddrV4,
@@ -99,10 +111,19 @@ impl Server {
             .entry("deadlines")
             .or_insert_with(|| json!({"handshakeMs":15000,"answerMs":10000}));
         let model = Model::new(Value::Object(std::mem::take(options)))?;
+        Self::listen(Backend::Model(Box::new(model)), port, lan, token)
+    }
+
+    fn listen(
+        backend: Backend,
+        port: Option<u16>,
+        lan: bool,
+        token: String,
+    ) -> Result<Self, String> {
         let (events, _) = watch::channel(0);
         let (stop, shutdown) = watch::channel(false);
         let state = Arc::new(State {
-            device: Mutex::new(Device::new(model)),
+            device: Mutex::new(Device::new(backend)),
             token_digest: Sha256::digest(token.as_bytes()).into(),
             events,
             stop,
@@ -159,7 +180,7 @@ impl Server {
 
     pub fn execute(&self, method: &str, params: Value) -> Result<Value, String> {
         self.state
-            .update(|device| device.model.execute(method, params))
+            .update(|device| device.backend.model_mut()?.execute(method, params))
     }
 
     pub fn close(&self) {
@@ -258,7 +279,7 @@ async fn run(
         }
     }
     clock.abort();
-    state.update(|device| device.model.drop_link());
+    state.update(|device| device.backend.disconnect(true));
 }
 
 async fn stopped(mut stop: watch::Receiver<bool>) {

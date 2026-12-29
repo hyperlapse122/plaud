@@ -47,16 +47,59 @@ struct Connection {
     subscribed: bool,
 }
 
+pub(crate) enum Backend {
+    Model(Box<Model>),
+    Guest(crate::guest::Port),
+}
+
+impl Backend {
+    pub fn model(&self) -> Option<&Model> {
+        match self {
+            Self::Model(model) => Some(model),
+            Self::Guest(_) => None,
+        }
+    }
+
+    pub fn model_mut(&mut self) -> Result<&mut Model, String> {
+        match self {
+            Self::Model(model) => Ok(model),
+            Self::Guest(_) => Err("model controls are unavailable for a guest".into()),
+        }
+    }
+
+    fn connected(&self) -> bool {
+        match self {
+            Self::Model(model) => model.connected(),
+            Self::Guest(port) => port.connected(),
+        }
+    }
+
+    fn connect(&mut self) -> Result<(), String> {
+        match self {
+            Self::Model(model) => model.connect(),
+            Self::Guest(port) => port.connect(),
+        }
+    }
+
+    pub fn disconnect(&mut self, lost: bool) {
+        match self {
+            Self::Model(model) if lost => model.drop_link(),
+            Self::Model(model) => model.disconnect(),
+            Self::Guest(port) => port.disconnect(),
+        }
+    }
+}
+
 pub(crate) struct Device {
-    pub model: Model,
+    pub backend: Backend,
     connection: Option<Connection>,
     next_id: u64,
 }
 
 impl Device {
-    pub fn new(model: Model) -> Self {
+    pub fn new(backend: Backend) -> Self {
         Self {
-            model,
+            backend,
             connection: None,
             next_id: 0,
         }
@@ -64,14 +107,19 @@ impl Device {
 
     // Drain the model even with no subscriber so deadlines and event history keep advancing.
     pub fn drain(&mut self, last_event: u64) -> u64 {
-        let packets = self.model.drain();
+        let packets = match &mut self.backend {
+            Backend::Model(model) => model.drain(),
+            Backend::Guest(port) => port.drain(),
+        };
         if let Some(connection) = &self.connection {
             if connection.subscribed {
                 let mut notifications = Vec::with_capacity(packets.len());
                 for mut data in packets {
                     let limit = connection.mtu - ATT_HEADER_SIZE;
                     if data.len() > limit {
-                        self.model.notification_cut(data.len(), limit);
+                        if let Backend::Model(model) = &mut self.backend {
+                            model.notification_cut(data.len(), limit);
+                        }
                         data.truncate(limit);
                     }
                     notifications.push(json!({
@@ -86,8 +134,11 @@ impl Device {
             }
         }
 
-        let events = self.model.events(last_event);
-        if !self.model.connected() {
+        let events = self
+            .backend
+            .model()
+            .map_or_else(Vec::new, |model| model.events(last_event));
+        if !self.backend.connected() {
             if let Some(connection) = self.connection.take() {
                 let reason = events
                     .iter()
@@ -109,7 +160,7 @@ impl Device {
     }
 
     fn advertisement(&self) -> Option<Value> {
-        let data = self.model.advertisement();
+        let data = self.backend.model()?.advertisement();
         (!data.is_empty()).then(|| {
             json!({
                 "type": "advertisement",
@@ -154,7 +205,7 @@ impl Device {
             Request::Connect(device_id) => {
                 if device_id != DEVICE_ID
                     || self.connection.is_some()
-                    || self.model.connect().is_err()
+                    || self.backend.connect().is_err()
                 {
                     return Err(WireError::new(
                         "device_unavailable",
@@ -175,7 +226,7 @@ impl Device {
             Request::Disconnect(id) => {
                 self.connection_for(phone, id)?;
                 self.connection = None;
-                self.model.disconnect();
+                self.backend.disconnect(false);
             }
             Request::Mtu(id, mtu) => {
                 self.connection_for(phone, id)?.mtu = mtu;
@@ -199,9 +250,11 @@ impl Device {
                         ),
                     ));
                 }
-                self.model
-                    .write(&data)
-                    .map_err(|_| WireError::new("internal", "the emulator failed"))?;
+                match &mut self.backend {
+                    Backend::Model(model) => model.write(&data),
+                    Backend::Guest(port) => port.write(data),
+                }
+                .map_err(|_| WireError::new("internal", "the emulator failed"))?;
             }
         }
         Ok(())
@@ -244,7 +297,7 @@ pub(crate) async fn serve(mut socket: WebSocket, state: Arc<State>) {
     ping.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut pong_received = true;
     let mut events = state.events.subscribe();
-    let mut was_connected = state.device.lock().unwrap().model.connected();
+    let mut was_connected = state.device.lock().unwrap().backend.connected();
     let shutdown = stopped(state.stop.subscribe());
     let overflowed = stopped(lost);
     tokio::pin!(shutdown, overflowed);
@@ -286,7 +339,7 @@ pub(crate) async fn serve(mut socket: WebSocket, state: Arc<State>) {
             }
             _ = events.changed() => {
                 let device = state.device.lock().unwrap();
-                let connected = device.model.connected();
+                let connected = device.backend.connected();
                 if scanning && was_connected && !connected {
                     phone.send(device.advertisement().into_iter().collect());
                 }
@@ -302,7 +355,7 @@ pub(crate) async fn serve(mut socket: WebSocket, state: Arc<State>) {
             .is_some_and(|connection| connection.phone.same_socket(&phone))
         {
             device.connection = None;
-            device.model.drop_link();
+            device.backend.disconnect(true);
         }
     });
 }

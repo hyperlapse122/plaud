@@ -113,6 +113,9 @@ async fn handle(state: Arc<State>, request: Request) -> Result<Response, HttpErr
             }));
     }
 
+    if state.device.lock().unwrap().backend.model().is_none() {
+        return Err(HttpError::not_found());
+    }
     let response = match (parts.method, parts.uri.path()) {
         (Method::GET, "/api/status") => json_response(StatusCode::OK, state.status()),
         (Method::GET, "/api/events") => {
@@ -140,8 +143,9 @@ async fn handle(state: Arc<State>, request: Request) -> Result<Response, HttpErr
             let params = command.get("params").cloned().unwrap_or_else(|| json!({}));
             let value = state
                 .update(|device| {
-                    let result = device.model.execute(method, params)?;
-                    Ok::<_, String>(json!({"result": result, "status": device.model.status()}))
+                    let model = device.backend.model_mut()?;
+                    let result = model.execute(method, params)?;
+                    Ok::<_, String>(json!({"result": result, "status": model.status()}))
                 })
                 .map_err(HttpError::bad_request)?;
             json_response(StatusCode::OK, value)

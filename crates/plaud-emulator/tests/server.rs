@@ -423,3 +423,83 @@ fn refuses_explicit_port_conflicts_and_stops_with_open_connections() {
         200
     );
 }
+
+#[test]
+fn guest_connections_exclude_model_controls_and_retire_old_queues() {
+    let (server, incoming) = Server::guest().unwrap();
+    assert_eq!(http(&server, "/api/status", None, None).status(), 401);
+    let token = server.token();
+    for path in ["/api/status", "/api/events", "/api/stream", "/api/command"] {
+        let body = (path == "/api/command").then_some(r#"{"method":"press_record"}"#);
+        assert_eq!(http(&server, path, Some(&token), body).status(), 404);
+    }
+    assert!(server.execute("press_record", json!({})).is_err());
+    assert!(server.status().is_null());
+    assert!(server.events(0).is_empty());
+
+    let mut phone = socket(&server);
+    let id = connect(&mut phone, 1)["connectionId"].clone();
+    let old = incoming.recv_timeout(DEADLINE).unwrap();
+    let write = |request, connection: &Value, data: &[u8]| {
+        json!({"type":"write", "requestId":request, "connectionId":connection,
+               "service":SERVICE, "characteristic":WRITE, "data":STANDARD.encode(data)})
+    };
+    assert_eq!(
+        request(&mut phone, write(2, &id, &[0; 21]))["code"],
+        "mtu_exceeded"
+    );
+    assert_eq!(
+        request(&mut phone, write(3, &id, &[42]))["type"],
+        "response"
+    );
+    assert_eq!(old.writes.recv_timeout(DEADLINE).unwrap(), [42]);
+    drop(phone);
+    assert!(matches!(
+        old.writes.recv_timeout(DEADLINE),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+    ));
+
+    let mut phone = socket(&server);
+    let new_id = connect(&mut phone, 4)["connectionId"].clone();
+    let new = incoming.recv_timeout(DEADLINE).unwrap();
+    assert_ne!(id, new_id);
+    assert!(old.notifications.try_send(vec![1]).is_err());
+    assert_eq!(
+        request(&mut phone, write(5, &id, &[1]))["code"],
+        "stale_connection"
+    );
+    assert_eq!(
+        request(&mut phone, write(6, &new_id, &[2]))["type"],
+        "response"
+    );
+    assert_eq!(new.writes.recv_timeout(DEADLINE).unwrap(), [2]);
+    drop(new);
+    let disconnected = receive(&mut phone);
+    assert_eq!(disconnected["type"], "disconnected");
+    assert_eq!(disconnected["connectionId"], new_id);
+    drop(incoming);
+    assert_eq!(connect(&mut phone, 7)["code"], "device_unavailable");
+}
+
+#[test]
+fn guest_reconnect_replaces_an_unclaimed_connection() {
+    let (server, incoming) = Server::guest().unwrap();
+    let mut phone = socket(&server);
+    let id = connect(&mut phone, 1)["connectionId"].clone();
+    request(
+        &mut phone,
+        json!({"type":"disconnect", "requestId":2, "connectionId":id}),
+    );
+    let new_id = connect(&mut phone, 3)["connectionId"].clone();
+    assert!(
+        new_id.is_string(),
+        "The first connection still occupies the queue"
+    );
+    let link = incoming.recv_timeout(DEADLINE).unwrap();
+    request(
+        &mut phone,
+        json!({"type":"write","requestId":4,"connectionId":new_id,
+        "service":SERVICE,"characteristic":WRITE,"data":STANDARD.encode([9])}),
+    );
+    assert_eq!(link.writes.recv_timeout(DEADLINE).unwrap(), [9]);
+}
