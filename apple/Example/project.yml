@@ -42,11 +42,24 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.h82.plaud.example.tests
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: YES
+  PlaudExampleUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PlaudExampleUITests]
+    dependencies:
+      - target: PlaudExample
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.h82.plaud.example.uitests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: PlaudExample
 schemes:
   PlaudExample:
     build:
       targets:
         PlaudExample: all
         PlaudExampleTests: [test]
+        PlaudExampleUITests: [test]
     test:
-      targets: [PlaudExampleTests]
+      targets: [PlaudExampleTests, PlaudExampleUITests]

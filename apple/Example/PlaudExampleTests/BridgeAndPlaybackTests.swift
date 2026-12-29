@@ -5,6 +5,10 @@ import PlaudTesting
 import XCTest
 @testable import PlaudExample
 
+private final class Discovery: ScanObserver {
+    func unavailable() {}
+}
+
 final class BridgeAndPlaybackTests: XCTestCase {
     func testKeychainStoresUpdatesAndRemovesAnOpaqueSession() throws {
         let credentials = Credentials(account: "test-\(UUID().uuidString)")
@@ -56,8 +60,10 @@ final class BridgeAndPlaybackTests: XCTestCase {
         }
         let client = try makeClient()
         defer { client.disconnect() }
-        let link = try TestLink.remote(url: configuration.url, token: configuration.token)
         let api = try Bridge(url: configuration.url, token: configuration.token)
+        let data = try api.scan(timeoutMs: 5000, observer: Discovery())
+        XCTAssertEqual(notePro(manufacturerData: data)?.versionCode, 67585)
+        let link = try TestLink.remote(url: configuration.url, token: configuration.token)
         XCTAssertEqual(try client.connectTest(link: TestGatt(link)).phase, "idle")
         let status = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(api.status().utf8)) as? [String: Any])
         XCTAssertNil(status["error"])

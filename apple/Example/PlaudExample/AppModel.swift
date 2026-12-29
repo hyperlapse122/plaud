@@ -5,6 +5,17 @@ import PlaudTesting
 import UIKit
 
 @MainActor
+protocol RecorderRadio {
+    func search(restoring: NearbyNotePro?, found: @escaping (NearbyNotePro) -> Void,
+                stateChanged: @escaping (BluetoothProblem?) -> Void)
+    func stopSearch()
+    func setBackground(_ background: Bool)
+    func connect(to device: NearbyNotePro) async throws -> BluetoothGatt
+}
+
+extension BluetoothRadio: RecorderRadio {}
+
+@MainActor
 @Observable
 final class AppModel {
     enum Session: Equatable {
@@ -32,6 +43,7 @@ final class AppModel {
     private(set) var session = Session.signedOut
     private(set) var connection = Connection.off
     private(set) var startupProblem: String?
+    private(set) var starting = false
     private(set) var ready = false
     private(set) var needsDevice = false
     private(set) var serial: String?
@@ -50,12 +62,15 @@ final class AppModel {
     private(set) var monitorStopping = false
     private(set) var monitorProblem: String?
     private(set) var busy = false
-    private(set) var automatic = UserDefaults.standard.object(forKey: "automaticDownloads") as? Bool ?? true
+    private(set) var automatic: Bool
 
     @ObservationIgnored private var client: PlaudClient?
-    @ObservationIgnored private let worker = DispatchQueue(label: "dev.h82.plaud.example.sdk", qos: .userInitiated)
-    @ObservationIgnored private let radio = BluetoothRadio(restorationIdentifier: "dev.h82.plaud.example.bluetooth")
-    @ObservationIgnored private let credentials = Credentials()
+    @ObservationIgnored private let worker: DispatchQueue
+    @ObservationIgnored private let radio: any RecorderRadio
+    @ObservationIgnored private let credentials: Credentials
+    @ObservationIgnored private let preferences: UserDefaults
+    @ObservationIgnored private let libraryDirectory: URL?
+    @ObservationIgnored private let makeLocalLink: (PlaudClient) throws -> (TestLink, any Gatt)
     @ObservationIgnored private var connectionTask: Task<Void, Never>?
     @ObservationIgnored private var polling: Task<Void, Never>?
     @ObservationIgnored private var scanTimeout: Task<Void, Never>?
@@ -65,10 +80,27 @@ final class AppModel {
     @ObservationIgnored private var wantsConnection = false
     @ObservationIgnored private var stoppedByUser = false
     @ObservationIgnored private var transferTask: Task<Void, Never>?
+    @ObservationIgnored private var downloadCancellation: DownloadCancellation?
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
     @ObservationIgnored private var monitorListener: LivePlaybackListener?
     @ObservationIgnored private var syntheticDirectory: URL?
-    @ObservationIgnored private var started = false
+
+    init(credentials: Credentials = Credentials(), preferences: UserDefaults = .standard,
+         libraryDirectory: URL? = nil,
+         radio: (any RecorderRadio)? = nil,
+         worker: DispatchQueue = DispatchQueue(label: "dev.h82.plaud.example.sdk", qos: .userInitiated),
+         makeLocalLink: @escaping (PlaudClient) throws -> (TestLink, any Gatt) = { _ in
+             let link = try TestLink.local(options: #"{"recordingSeconds":[3,8]}"#)
+             return (link, TestGatt(link))
+         }) {
+        self.credentials = credentials
+        self.preferences = preferences
+        self.libraryDirectory = libraryDirectory
+        self.radio = radio ?? BluetoothRadio(restorationIdentifier: "dev.h82.plaud.example.bluetooth")
+        self.worker = worker
+        self.makeLocalLink = makeLocalLink
+        automatic = preferences.object(forKey: "automaticDownloads") as? Bool ?? true
+    }
 
     var isIdle: Bool { status?.phase == "idle" }
     var canDownload: Bool {
@@ -77,9 +109,11 @@ final class AppModel {
     var isLocal: Bool { session == .local }
 
     func start() async {
-        guard !started || startupProblem != nil else { return }
-        started = true
+        guard !starting, !ready || startupProblem != nil else { return }
+        starting = true
+        defer { starting = false }
         startupProblem = nil
+        let generation = epoch
         do {
             let directory = try storageDirectory()
             let credentials = self.credentials
@@ -89,6 +123,7 @@ final class AppModel {
                 if let data { try client.restoreSecrets(data: data) }
                 return (client, data != nil, client.savedSerial(), data == nil ? [] : try client.recordings())
             }
+            guard current(generation) else { return }
             client = restored.0
             session = restored.1 ? .account : .signedOut
             serial = restored.2
@@ -102,6 +137,7 @@ final class AppModel {
                 connect()
             }
         } catch {
+            guard current(generation) else { return }
             startupProblem = "startFailed"
         }
     }
@@ -183,6 +219,7 @@ final class AppModel {
 
     func stopChoosing() {
         if needsDevice, connection != .connecting {
+            epoch = UUID()
             radio.stopSearch()
             scanTimeout?.cancel()
             connection = .off
@@ -233,8 +270,13 @@ final class AppModel {
     }
 
     func disconnect() async {
+        guard !stoppedByUser else { return }
         stoppedByUser = true
         defer { stoppedByUser = false }
+        await disconnectSession()
+    }
+
+    private func disconnectSession() async {
         wantsConnection = false
         stopConnectionWork()
         connection = .off
@@ -261,16 +303,18 @@ final class AppModel {
             try client.forgetDevice()
             if let data = client.exportSecrets() { try credentials.save(data) }
         }
-        UserDefaults.standard.removeObject(forKey: "plaudBluetoothID")
-        UserDefaults.standard.removeObject(forKey: "plaudBluetoothAdvertisement")
+        preferences.removeObject(forKey: "plaudBluetoothID")
+        preferences.removeObject(forKey: "plaudBluetoothAdvertisement")
         serial = nil
         needsDevice = true
         recordings = []
     }
 
     func signOut() async throws {
-        guard let client else { return }
-        await disconnect()
+        guard let client, !stoppedByUser else { return }
+        stoppedByUser = true
+        defer { stoppedByUser = false }
+        await disconnectSession()
         let credentials = self.credentials
         try await work {
             try credentials.remove()
@@ -279,15 +323,18 @@ final class AppModel {
         session = .signedOut
         needsDevice = false
         serial = nil
-        UserDefaults.standard.removeObject(forKey: "plaudBluetoothID")
-        UserDefaults.standard.removeObject(forKey: "plaudBluetoothAdvertisement")
+        recordings = []
+        nearby = []
+        preferences.removeObject(forKey: "plaudBluetoothID")
+        preferences.removeObject(forKey: "plaudBluetoothAdvertisement")
     }
 
     func refresh() async throws {
         guard let client else { return }
         guard !monitoring else { throw AppProblem("stopListeningFirst") }
+        guard !transferRunning else { return }
         let generation = epoch
-        if connection == .connected, !transferRunning {
+        if connection == .connected {
             do {
                 let freshStatus = try await work { try client.refresh() }
                 if current(generation) { apply(freshStatus) }
@@ -421,12 +468,12 @@ final class AppModel {
 
     func setAutomatic(_ enabled: Bool) {
         automatic = enabled
-        UserDefaults.standard.set(enabled, forKey: "automaticDownloads")
+        preferences.set(enabled, forKey: "automaticDownloads")
         if enabled { autoDownloadIfNeeded() }
     }
 
     func download(_ sessionID: UInt32? = nil) {
-        guard let client, connection == .connected, isIdle, !transferRunning else { return }
+        guard let client, connection == .connected, isIdle, !transferRunning, !monitoring, !stoppedByUser else { return }
         if let sessionID {
             guard recordings.contains(where: { $0.sessionId == sessionID && $0.onDevice && !$0.trashed }) else { return }
         } else if !canDownload {
@@ -437,17 +484,17 @@ final class AppModel {
         transfer = nil
         transferProblem = nil
         let generation = epoch
+        let cancellation = DownloadCancellation()
+        downloadCancellation = cancellation
         transferTask = Task { [self] in
+            var resumeImmediately = false
             let background = UIApplication.shared.beginBackgroundTask(withName: "Plaud download") { [weak self] in
                 Task { @MainActor in self?.cancelTransfer() }
             }
             let progressTask = Task {
                 while !Task.isCancelled {
-                    let stopping = transferStopping
-                    let latest = await Task.detached {
-                        if stopping { client.cancel() }
-                        return client.progress()
-                    }.value
+                    if transferStopping { client.cancel() }
+                    let latest = await Task.detached { client.progress() }.value
                     guard !Task.isCancelled else { return }
                     transfer = latest
                     do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
@@ -460,16 +507,32 @@ final class AppModel {
                 transferRunning = false
                 transferStopping = false
                 transferTask = nil
+                downloadCancellation = nil
+                if resumeImmediately, current(generation) { autoDownloadIfNeeded() }
             }
             do {
+                guard !transferStopping, current(generation) else { return }
                 try await work {
+                    guard !cancellation.isCancelled else { throw CancellationError() }
                     if let sessionID { try client.download(sessionId: sessionID) }
                     else { try client.autoSync() }
                 }
             } catch {
                 if current(generation) {
-                    transferProblem = transferStopping ? "transferStopped" : AppProblem.key(for: error)
-                    if socket?.isClosed == true || transferProblem == "disconnected" {
+                    let key = AppProblem.key(for: error)
+                    // A transfer can consume the button event before the poller runs.
+                    if !transferStopping, key == "transferInterrupted",
+                       let (update, receivedEvent) = try? await work({
+                           if let event = try client.poll(timeoutMs: 200) { return (event, true) }
+                           return (try client.refresh(), false)
+                       }), current(generation) {
+                        apply(update)
+                        resumeImmediately = isIdle && receivedEvent && !transferStopping
+                        if isIdle && !receivedEvent { transferProblem = key }
+                    } else if current(generation) {
+                        transferProblem = transferStopping ? "transferStopped" : key
+                    }
+                    if current(generation), socket?.isClosed == true || key == "disconnected" {
                         connectionFailed(error)
                     }
                 }
@@ -481,7 +544,8 @@ final class AppModel {
     func cancelTransfer() {
         guard transferRunning, !transferStopping, let client else { return }
         transferStopping = true
-        Task.detached { client.cancel() }
+        downloadCancellation?.cancel()
+        client.cancel()
     }
 
     private func connected(_ freshStatus: DeviceStatus) {
@@ -491,6 +555,7 @@ final class AppModel {
         let generation = epoch
         polling = Task {
             await reloadRecordings()
+            guard current(generation) else { return }
             autoDownloadIfNeeded()
             while current(generation), connection == .connected {
                 do {
@@ -533,16 +598,20 @@ final class AppModel {
         connection = .connecting
         let generation = epoch
         let selection = session
+        let makeLocalLink = self.makeLocalLink
         connectionTask = Task {
             do {
                 let (link, freshStatus) = try await work {
                     let link: TestLink
+                    let gatt: any Gatt
                     switch selection {
-                    case .local: link = try TestLink.local(options: #"{"recordingSeconds":[3,8]}"#)
-                    case let .bridge(config): link = try TestLink.remote(url: config.url, token: config.token)
+                    case .local: (link, gatt) = try makeLocalLink(client)
+                    case let .bridge(config):
+                        link = try TestLink.remote(url: config.url, token: config.token)
+                        gatt = TestGatt(link)
                     default: throw AppProblem("unexpected")
                     }
-                    return (link, try client.connectTest(link: TestGatt(link)))
+                    return (link, try client.connectTest(link: gatt))
                 }
                 guard current(generation) else { link.disconnect(); return }
                 localLink = selection == .local ? link : nil
@@ -557,19 +626,21 @@ final class AppModel {
         stopConnectionWork()
         connection = .searching
         problem = nil
+        let generation = epoch
         radio.search(restoring: rememberedDevice, found: { [weak self] device in
-            guard let self, self.connection == .searching || self.connection == .waiting else { return }
+            guard let self, self.epoch == generation,
+                  self.connection == .searching || self.connection == .waiting else { return }
             if let serial = self.serial {
                 if device.advertisement.serial == serial { self.choose(device, allowRegistration: false) }
             } else if !self.nearby.contains(where: { $0.id == device.id }) {
                 self.nearby.append(device)
             }
         }, stateChanged: { [weak self] problem in
-            guard let self else { return }
+            guard let self, self.epoch == generation else { return }
             self.problem = problem.map { AppProblem.key(for: $0) }
             self.connection = problem == nil ? .searching : .waiting
         })
-        let generation = epoch
+        guard epoch == generation else { return }
         scanTimeout = Task {
             do { try await Task.sleep(for: .seconds(15)) } catch { return }
             guard current(generation), connection == .searching, nearby.isEmpty else { return }
@@ -623,9 +694,10 @@ final class AppModel {
 
     private func reloadRecordings() async {
         guard let client, !monitoring else { return }
+        let generation = epoch
         do {
             let records = try await work { try client.recordings() }
-            if self.client === client {
+            if self.client === client, current(generation) {
                 let merged: [Recording]
                 if connection == .connected, !isIdle {
                     // The recorder cannot send its list mid-recording. Keep its last known entries.
@@ -644,25 +716,26 @@ final class AppModel {
                 listProblem = nil
             }
         } catch {
-            if self.client === client { listProblem = AppProblem.key(for: error) }
+            if self.client === client, current(generation) { listProblem = AppProblem.key(for: error) }
         }
     }
 
     private func current(_ generation: UUID) -> Bool { generation == epoch && !Task.isCancelled }
 
     private func remember(_ device: NearbyNotePro) {
-        UserDefaults.standard.set(device.id.uuidString, forKey: "plaudBluetoothID")
-        UserDefaults.standard.set(device.manufacturerData, forKey: "plaudBluetoothAdvertisement")
+        preferences.set(device.id.uuidString, forKey: "plaudBluetoothID")
+        preferences.set(device.manufacturerData, forKey: "plaudBluetoothAdvertisement")
     }
 
     private var rememberedDevice: NearbyNotePro? {
-        guard let value = UserDefaults.standard.string(forKey: "plaudBluetoothID"), let id = UUID(uuidString: value),
-              let data = UserDefaults.standard.data(forKey: "plaudBluetoothAdvertisement") else { return nil }
+        guard let value = preferences.string(forKey: "plaudBluetoothID"), let id = UUID(uuidString: value),
+              let data = preferences.data(forKey: "plaudBluetoothAdvertisement") else { return nil }
         return BluetoothRadio.remembered(id: id, manufacturerData: data)
     }
 
     private func storageDirectory() throws -> URL {
-        let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let directory = try libraryDirectory ?? FileManager.default
+            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("Plaud", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [
             .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
@@ -674,5 +747,16 @@ final class AppModel {
         try await withCheckedThrowingContinuation { continuation in
             worker.async { continuation.resume(with: Result(catching: operation)) }
         }
+    }
+}
+
+private final class DownloadCancellation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+
+    func cancel() {
+        lock.withLock { cancelled = true }
     }
 }

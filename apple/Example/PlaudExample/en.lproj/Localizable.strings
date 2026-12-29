@@ -69,6 +69,7 @@
 "freeOf" = "%1$@ of %2$@";
 "freeSpace" = "Free space";
 "freeUp" = "Free up the device";
+"partialDeletion" = "Only some recordings were deleted. Check the list before trying again.";
 "freeUpNote" = "Deletes recordings from the Note Pro that have a checked copy on this phone.";
 "freeUpNothing" = "No recording on the device has a checked copy on this phone.";
 "freeUpText" = "Each one has a checked copy on this phone. %@ in total.";
@@ -97,6 +98,8 @@
 "noCopy" = "This phone has no checked copy of the recording, so nothing was deleted. Download it first.";
 "noFirmwareInSimulation" = "Firmware check is available with a connected Note Pro.";
 "noList" = "The Note Pro sent no list";
+"listUnavailable" = "If a computer is using the Note Pro as a disk, eject it and unplug the USB cable. Then refresh the list.";
+"transferInterrupted" = "The Note Pro interrupted the download. You can try again.";
 "noRecordings" = "No recordings yet";
 "noRecordingsHint" = "Press and hold the button on the Note Pro, or tap Record here.";
 "noRecordingsOffline" = "Recordings appear here after the Note Pro connects.";

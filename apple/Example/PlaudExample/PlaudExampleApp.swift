@@ -31,7 +31,11 @@ struct PlaudExampleApp: App {
                     }
                 }
             }
-            .task { await model.start() }
+            .task {
+                if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+                    await model.start()
+                }
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .inactive { model.setBackground(phase == .background) }
             }

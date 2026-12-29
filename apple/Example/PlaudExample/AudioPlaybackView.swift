@@ -13,7 +13,9 @@ struct AudioPlaybackView: View {
     @State private var failed = false
 
     var body: some View {
-        Section {
+        // Keep a single row mounted when preparation replaces the progress view.
+        // Section modifiers otherwise start and tear down the player for each row.
+        VStack(alignment: .leading, spacing: 12) {
             if let player {
                 VStack(alignment: .leading, spacing: 10) {
                     Slider(value: Binding(get: { position }, set: { position = $0 }),
@@ -50,6 +52,7 @@ struct AudioPlaybackView: View {
                         Text(value.formatted() + "×").tag(value)
                     }
                 }
+                .pickerStyle(.menu)
                 .onChange(of: rate) { _, value in player.rate = value }
             } else if failed {
                 Label(t("notPlayable"), systemImage: "exclamationmark.circle")

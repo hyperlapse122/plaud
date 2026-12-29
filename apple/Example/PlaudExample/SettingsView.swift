@@ -80,7 +80,7 @@ struct SettingsView: View {
             notice = Notice(title, message: t("freeUpText", fileSize(bytes)), accept: t("delete"), destructive: true) {
                 run {
                     try await model.updateLibrary { client in
-                        for item in selected { try client.deleteFromDevice(sessionId: item.sessionId) }
+                        _ = try client.deleteVerifiedRecordings(sessionIds: selected.map(\.sessionId))
                     }
                 }
             }
@@ -100,6 +100,7 @@ struct SettingsView: View {
     private func run(_ operation: @escaping () async throws -> Void) {
         Task {
             do { try await operation() }
+            catch PlaudError.PartialDeletion { notice = Notice(t("partialDeletion")) }
             catch { notice = Notice(error: error) }
         }
     }

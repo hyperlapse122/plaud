@@ -20,6 +20,10 @@ struct RecordingsView: View {
                         Text(t(model.listProblem ?? (model.connection == .connected ? "noRecordingsHint" : "noRecordingsOffline")))
                     }
                 } else {
+                    if let problem = model.listProblem {
+                        Label(t(problem), systemImage: "exclamationmark.circle")
+                            .foregroundStyle(.secondary)
+                    }
                     ForEach(items, id: \.sessionId) { recording in
                         NavigationLink {
                             RecordingView(model: model, sessionID: recording.sessionId)

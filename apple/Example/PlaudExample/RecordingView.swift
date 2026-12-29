@@ -17,7 +17,7 @@ struct RecordingView: View {
             if let item = recording {
                 Form {
                     if let path = item.playbackPath {
-                        AudioPlaybackView(path: path)
+                        Section { AudioPlaybackView(path: path) }
                     } else if item.downloaded {
                         Label(t("notPlayable"), systemImage: "exclamationmark.circle")
                             .foregroundStyle(.secondary)

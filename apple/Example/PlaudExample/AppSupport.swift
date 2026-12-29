@@ -50,7 +50,9 @@ struct AppProblem: LocalizedError {
             ("wrongPassword", ["wrongpassword", "invalid credentials", "wrong password", "refused password"]),
             ("transferStopped", ["cancelled", "canceled", "transferstopped"]),
             ("disconnected", ["disconnected", "connection closed", "link lost", "not connected"]),
-            ("recordingActive", ["recordingactive", "recording is active", "recording is already active", "while recording"]),
+            ("recordingActive", ["recordingactive", "recording is active", "recording is already active", "while recording", "device is recording"]),
+            ("transferInterrupted", ["device stopped the recording transfer"]),
+            ("listUnavailable", ["device sent no recording list"]),
             ("usbDisk", ["usbdisk", "usb disk", "usb storage", "usb drive"]),
             ("storageFull", ["storagefull", "not enough space", "storage is full", "recorder is full"]),
             ("microphoneFailed", ["microphonefailed", "microphone"]),
@@ -94,12 +96,19 @@ func recordingTitle(_ recording: Recording) -> String {
     recording.title.isEmpty ? recordingDate(recording.sessionId) : recording.title
 }
 
-func recordingDate(_ id: UInt32) -> String {
-    Date(timeIntervalSince1970: Double(id)).formatted(.dateTime.year().month(.wide).day())
+func recordingDate(_ id: UInt32, locale: Locale = .current, calendar: Calendar = .current,
+                   now: Date = .now) -> String {
+    let date = Date(timeIntervalSince1970: Double(id))
+    let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        .month(.wide).day()
+    let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+    return date.formatted(sameYear ? style.weekday(.abbreviated) : style.year())
 }
 
-func recordingTime(_ id: UInt32) -> String {
-    Date(timeIntervalSince1970: Double(id)).formatted(date: .omitted, time: .shortened)
+func recordingTime(_ id: UInt32, locale: Locale = .current, calendar: Calendar = .current) -> String {
+    Date(timeIntervalSince1970: Double(id)).formatted(
+        Date.FormatStyle(time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+    )
 }
 
 func clockTime(_ seconds: Double) -> String {
