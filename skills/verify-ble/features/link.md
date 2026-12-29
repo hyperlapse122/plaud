@@ -1,26 +1,5 @@
-# Link
+# Bluetooth link
 
-## Sub-features
+Wake the bound recorder and release other clients. Use the native example to scan, select the approved Note Pro, and establish a session. Disconnect and reconnect three times to check repeated connection and teardown behavior. Confirm that the device reports its status after each connection.
 
-doctor scan connect reconnect
-
-## How to get to it (user POV)
-
-Wake the bound recorder near the Mac and release any phone connection.
-
-## Driving it with the BLE CLI
-
-Choose one command per run.
-
-```sh
-scripts/verification/ble.mjs doctor
-scripts/verification/ble.mjs scan
-scripts/verification/ble.mjs connect
-scripts/verification/ble.mjs reconnect
-```
-
-Require powered Bluetooth, a v20 advertisement, then matching target, signature, discovery, subscription and authenticated clock sync. Reconnect requires three complete sessions with confirmed unsubscribe and disconnect. Treat contradictory evidence as FAIL and missing prerequisites as BLOCKED.
-
-## Gotchas
-
-The notify characteristic may lack read. Mark that read N/A. Repeating connections does not measure heap growth.
+With an approved development trace, check project 881 or 883, protocol 20, service discovery at `1910`, subscription at `2bb0`, writes at `2bb1`, and normal authentication and clock sync. Verify unsubscribe or link teardown if directly visible. A notify characteristic without read capability makes the direct read check inapplicable. Repeated connections leave heap usage unverified.

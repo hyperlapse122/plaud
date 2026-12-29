@@ -1,0 +1,25 @@
+[package]
+name = "plaud-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[dependencies]
+plaud-account = { path = "../plaud-account" }
+plaud-protocol = { path = "../plaud-protocol" }
+plaud-library = { path = "../plaud-library" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+uniffi.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+aws-lc-rs = "1.17"
+
+[dev-dependencies]
+tempfile = "3"
+plaud-testing = { path = "../plaud-testing" }
+plaud-host = { path = "../plaud-host" }

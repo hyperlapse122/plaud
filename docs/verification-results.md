@@ -1,4 +1,12 @@
-# Verification matrix
+# Historical verification results
+
+The physical matrix records the legacy TypeScript and React Native run on December 27, 2026 KST. The Mac column refers to the former standalone CoreBluetooth probe. For the Rust workspace and native examples, run the [current verification guide](verification.md). Migration case mappings and gaps are in the [coverage ledger](migration/coverage.md).
+
+## Legacy workspace baseline
+
+The December 29 migration inventory reran 236 workspace cases and 19 Node tooling cases from commit `9d4f2b61d84ff9d38af77fcf827096d342616b98`. All 255 cases passed after building the imported workspace packages and making the installed commit linter available on `PATH`. An initial run before those builds failed to resolve the protocol package. A direct tooling run without the installed linter on `PATH` failed to start the linter. Jest emitted React `act` warnings while its five cases passed.
+
+## Legacy physical and simulated matrix
 
 | Feature                                                  | simulated  | mac        | react-native-android | react-native-ios |
 | -------------------------------------------------------- | ---------- | ---------- | -------------------- | ---------------- |
@@ -43,12 +51,12 @@ The ignored local evidence includes protocol/2026-12-26T16-03-02.333Z/result.jso
 - React Native Android showed the active, paused and resumed states and an eight-second row after stop. A fresh download showed both copies. The position advanced from zero to three seconds. The driver confirmed Disconnect, Connect and Connected again. Evidence includes mobile/react-native-android-1798300742651.json and mobile/react-native-android-1798300821414.json.
 - React Native iOS reached search after rebuilding with a response key. The owner helped select the device. The app displayed V67585, battery and storage, then a new eleven-second row after a complete recorder cycle. In the final build a three-second download showed both copies and advanced to two seconds. A separate owner-confirmed recording was stopped at the owner's request and left on the recorder.
 
-## Findings
+## Legacy findings
 
-The SDK accepted state and stop replies shorter than the fields it read. Missing bytes became zero. Minimum sizes are now 16 and 13. The simulator lacked the final state byte. Truncated file packets previously produced empty or short chunks and now return null. The physical recorder accepted the stricter checks. No contradictory documented wire value was established.
+The SDK accepted state and stop replies shorter than the fields it read. Missing bytes became zero. The legacy fix set minimum sizes of 16 and 13. The simulator lacked the final state byte. The legacy parser changed from returning empty or short chunks to returning null on truncated file packets. The physical recorder accepted the stricter checks. No contradictory documented wire value was established.
 
-The original iOS Expo Release configuration omitted the key when Expo replaced the environment object. The configuration now reads the local file directly with parseEnv. The rebuilt manifest matched the configured value without exposing it.
+The original iOS Expo Release configuration omitted the key when Expo replaced the environment object. The legacy fix read the local file directly with `parseEnv`. The rebuilt manifest matched the configured value without exposing it.
 
-Android failed on previously generated multi-stream files with a native prepare error or an Opus decoder error. The library now validates the entire container and keeps the first logical stream for new playback copies. It preserves originals and recognizes previously verified copies. The final Mac file actually contained a secondary stream. Fresh copies played on both platforms. The regression used multiple test files, not a controlled comparison of identical bytes on every decoder. Old local copies were not migrated. Restart Metro with a clear cache after changing compiled workspace packages.
+Android failed on previously generated multi-stream files with a native prepare error or an Opus decoder error. The legacy library fix validated the entire container and kept the first logical stream for new playback copies. It preserved originals and recognized previously verified copies. The final Mac file actually contained a secondary stream. Fresh copies played on both platforms. The regression used different test files on different decoders. Old local copies were not migrated. The legacy workflow cleared Metro’s cache after changes to compiled packages.
 
 The physical runs did not cover every recovery or settings path. Mobile UI evidence does not establish byte-for-byte identity, full duration playback or resource stability. Missing accessibility coverage means a manual or visual step was necessary. Earlier failed driver attempts remain separate from subsequent observations.

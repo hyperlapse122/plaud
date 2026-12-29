@@ -1,6 +1,6 @@
 # Recording files
 
-A recording is an encrypted Ogg Opus file with a header of 512 bytes. This document is unofficial.
+A recording is an encrypted Ogg Opus file with a 512-byte header. This unofficial format reference describes the layout used by [plaud-library](../crates/plaud-library). See the [historical verification](verification-results.md) for the observed device and playback limits.
 
 ## Header
 
@@ -29,4 +29,8 @@ The cipher does not detect a damaged file. Check the CRC of the header and the c
 
 The Ogg file has mono Opus audio in packets of 20 ms. It can have a second stream without audio, and page numbers can have gaps after a pause. The length of the recording is the last granule position of the first stream, divided by 48000.
 
-The recording library verifies the checksums of every page before extracting the first stream for new playback copies. The original remains unchanged. A previously verified full multi-stream copy can still pass byte verification. This does not guarantee that a native player supports that container. Test playback separately on the target device.
+When building a playback copy, the library checks every page before extracting the first audio stream and preserves the encrypted original. The legacy library also recognized previously verified full multi-stream copies. Native player support for those copies remains unverified. Test playback on the target platform.
+
+## Local copies
+
+The SDK exposes download progress, cancellation, and the number of partial bytes retained for a recording. A resumed transfer starts at the retained offset. Use the returned playback path for the verified local copy. Local trash and recorder deletion are separate operations. See the [migration ledger](migration/coverage.md) for legacy file behavior and test gaps.

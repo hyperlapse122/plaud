@@ -1,0 +1,7 @@
+[bindings.kotlin]
+package_name = "dev.h82.plaud.testing"
+cdylib_name = "plaud_testing"
+
+[bindings.swift]
+module_name = "PlaudTesting"
+ffi_module_name = "PlaudTestingFFI"

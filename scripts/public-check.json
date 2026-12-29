@@ -55,5 +55,6 @@
     "f9dfc9281d8d2e6b13a1cdb04e29c3dec808d624f46dda9d5061e4313b90c661"
   ],
   "allowedBinaries": ["81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f"],
-  "allowedKeys": ["f7ddfdc7d0cc53f43ec48ba4bbbde0f23934c42efebcb45d18e1f224ba652638"]
+  "allowedKeys": ["f7ddfdc7d0cc53f43ec48ba4bbbde0f23934c42efebcb45d18e1f224ba652638"],
+  "gradleWrapperSha256": "81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f"
 }

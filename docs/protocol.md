@@ -1,6 +1,6 @@
 # Bluetooth protocol of the Plaud Note Pro
 
-This document describes how a program exchanges data with a Plaud Note Pro over Bluetooth Low Energy. It covers the commands that [`@hyperlapse122/plaud-protocol`](../packages/protocol) uses. The description is unofficial, and another firmware version can behave differently. The commands were used with a device that has firmware V67585.
+This unofficial reference records the protocol 20 layout used by [plaud-protocol](../crates/plaud-protocol). The [historical verification](verification-results.md) includes observations from one Plaud Note Pro with firmware V67585. Some fields and replies are inferred from the legacy client and device model. Behavior can differ on other firmware.
 
 All integers are little-endian. `u24` is an integer of 3 bytes. A **session id** identifies a recording. It is the start time in Unix seconds, UTC.
 
@@ -31,7 +31,7 @@ The device stops advertising while a phone is connected.
 | Notify, device to app | `00002bb0-0000-1000-8000-00805f9b34fb` |
 | Write, app to device  | `00002bb1-0000-1000-8000-00805f9b34fb` |
 
-Request a large MTU, and subscribe to the notify characteristic. Select the service by its UUID, because the device has other services too.
+Select the service by UUID. Before handing the link to the SDK, negotiate an MTU of at least 244 where the platform exposes MTU negotiation. Prefer 517 when supported. Subscribe to notifications on `2bb0` and send packets through `2bb1`. The native adapter passes manufacturer data to the SDK with the company ID included.
 
 A connection needs three values. [Account](account.md) explains where they come from:
 
@@ -132,7 +132,7 @@ A recording continues when the connection drops. A paused recording ends and is 
 
 ### Recording list
 
-Reply 26 has the total number of recordings (u16 @7), the index of its first entry (u16 @9), and entries of 10 bytes from offset 11: session id u32, file size u32, and two more bytes. A long list comes in several frames. The device sends no list while a recording is active or while a computer uses the USB disk.
+Reply 26 has the total number of recordings (u16 @7), the index of its first entry (u16 @9), and entries of 10 bytes from offset 11: session id u32, file size u32, and two trailing bytes whose meaning is unconfirmed. A long list comes in several frames. The device sends no list while a recording is active or while a computer uses the USB disk.
 
 ### Settings
 
@@ -165,4 +165,4 @@ The device sends these frames without a request:
 | 29             | A file transfer is complete                                                                                        |
 | 138            | The device asks whether the app is there. Answer with command 138 and the bytes `FF 08`, or the device disconnects |
 
-An event can arrive between a request and its reply.
+An event can arrive between a request and its reply. The legacy implementation also identified command 19 as an event. Its payload and meaning remain unconfirmed.

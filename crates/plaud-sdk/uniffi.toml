@@ -1,0 +1,7 @@
+[bindings.kotlin]
+package_name = "dev.h82.plaud"
+cdylib_name = "plaud_sdk"
+
+[bindings.swift]
+module_name = "Plaud"
+ffi_module_name = "PlaudFFI"

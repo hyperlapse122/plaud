@@ -1,41 +1,52 @@
-# plaud
+# Plaud
 
-Use a Plaud Note Pro from your own app: connect over Bluetooth, control recordings, and download, decrypt and organize them.
+Plaud is an unofficial Rust SDK for the Plaud Note Pro, with Kotlin and Swift bindings. It connects over Bluetooth LE, controls recordings, streams live audio, and downloads and verifies local copies. Plaud does not endorse or support this project.
 
-This project is unofficial. It is not affiliated with, endorsed by or supported by Plaud.
+**Migration status: Draft.** The SDK targets protocol v20. The [earlier physical tests](docs/verification-results.md) used V67585. The new apps can run an account-free model. The firmware command verifies local input properties and rejects all currently unknown builds. The manufacturer CPU, board, boot path and firmware-backed app connection remain unverified. See the [firmware preparation guide](docs/firmware.md) and [current test results](docs/verification.md).
 
-| Package                                                      | Use                                                                                         |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| [`@hyperlapse122/plaud-protocol`](packages/protocol)         | Protocol, recording library, account and a simulated device. Runs in each JavaScript engine |
-| [`@hyperlapse122/plaud-web`](packages/web)                   | Web Bluetooth, recording controls, downloads and live monitoring                            |
-| [`@hyperlapse122/plaud-react-native`](packages/react-native) | Bluetooth and file access for React Native                                                  |
-| [`@hyperlapse122/plaud-emulator`](packages/emulator)         | An emulated Note Pro for development and tests, with a command line and an HTTP API         |
+## Start without a recorder
 
-The [example app for React Native](apps/example-react-native) shows what the packages can do, also without a device. The [emulator](packages/emulator) lets your own app scan, connect and record without one. It imitates the protocol and runs no firmware of the manufacturer.
+Use stable Rust with Cargo, a C/C++ toolchain, CMake and Python 3.9 or newer. [mise.toml](mise.toml) lists the development tool versions. Ordinary builds and tests need no Plaud account, manufacturer file or physical device.
 
-## Documentation
-
-- [Bluetooth protocol](docs/protocol.md)
-- [Recording files](docs/recordings.md)
-- [Account](docs/account.md)
-- [Verification skills and feature matrix](docs/verification.md)
-- [Contributing](CONTRIBUTING.md)
-
-## Install
-
-The packages are in GitHub Packages, which asks for a token also for public packages. Create a [personal access token (classic)](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry) with the scope `read:packages`, and add this to your `.npmrc`:
-
-```ini
-@hyperlapse122:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
+```sh
+cargo test --locked --workspace
+cargo run --locked -p plaud-emulator -- serve --port 0
 ```
 
-## Limits
+The second command starts an isolated model and prints the connection details. Keep the temporary token private. Stop with Ctrl+C. The [emulator guide](docs/emulator.md) covers the CLI, authenticated HTTP, events and WebSocket protocol. An app can also run the model in its own process.
 
-- Only the Note Pro with protocol version 20 works. The packages do not install firmware and do not remove a device from its account.
-- The first connection needs values from the Plaud server. [Account](docs/account.md) lists them.
-- A firmware update can change the protocol.
+## Build or consume a package
 
-## License
+Install the [platform prerequisites](docs/build.md) first. For Android, use JDK 21, Android SDK 36, Build Tools 36.0.0 and NDK 29.0.14206865. For Apple platforms, select Xcode and install XcodeGen. Run these commands at the repository root.
 
-Code: [Apache License 2.0](LICENSE). Documentation: [CC BY 4.0](LICENSE-DOCS). See [NOTICE](NOTICE).
+```sh
+python3 tools/bindings.py host --debug
+# Android on Linux or macOS
+python3 tools/bindings.py android --debug
+bash tools/check-android.sh
+# Apple platforms on macOS
+python3 tools/bindings.py apple --debug
+bash tools/check-apple.sh
+```
+
+Omit `--debug` for optimized native libraries. On a Mac with all targets, run `python3 tools/check-sdk.py --packages` after both checks to scan Maven outputs and create and check the local Swift package archive. Consumers of the built packages need their ordinary platform tools. No binding generator, Rust or Node.js is required on the consumer side.
+
+| Use | Kotlin | Swift |
+| --- | --- | --- |
+| Production SDK | [Android AAR](android/README.md) `dev.h82.plaud:plaud:0.3.0` | [SwiftPM](apple/README.md) product `Plaud` |
+| Run a device model or control a remote one | `dev.h82.plaud:plaud-testing:0.3.0` | `PlaudTesting` |
+| Host emulator | [JVM](android/host-testing) `dev.h82.plaud:plaud-host-testing:0.3.0` | [macOS package](apple/HostTesting) `PlaudHost` |
+| Example | [Jetpack Compose](android/app) | [SwiftUI](apple/Example) |
+
+Point Maven at the generated `android/build/maven` repository. For SwiftPM, use the `apple` directory inside the extracted `target/dist/PlaudSwiftPackages.zip`. The independent [Android](android/consumer), [JVM](android/host-consumer) and [Swift](apple/Consumer) projects show the dependency declarations. See [SDK and test examples](docs/architecture.md#use-the-native-sdk).
+
+## Connect an authorized recorder
+
+Use only accounts and devices you have permission to manage. The first connection requires an authorized response key and the account service. Save opaque account data in secure storage. Ask the owner before registering an unbound device. The SDK checks version metadata and never installs updates or unbinds a recorder. Firmware changes can affect compatibility.
+
+- [Accounts and registration](docs/account.md), [BLE protocol](docs/protocol.md), [recording files](docs/recordings.md)
+- [Architecture and references](docs/architecture.md), [migration inventory](docs/migration/coverage.md), [decisions](docs/migration/decisions.tsv)
+- [Android routes and checks](android/VERIFICATION.md), [iOS routes](apple/MAPPING.md), [iOS checks](apple/VERIFICATION.md)
+- [Verification](docs/verification.md), [physical BLE follow-up](https://github.com/hyperlapse122/plaud/issues/16), [contributing](CONTRIBUTING.md)
+
+The former JavaScript SDKs, browser support and Expo app are retired. Code uses [Apache-2.0](LICENSE) and documentation uses [CC BY 4.0](LICENSE-DOCS). See [NOTICE](NOTICE) and [third-party software](THIRD_PARTY_NOTICES.md).

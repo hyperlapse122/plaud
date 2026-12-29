@@ -1,17 +1,7 @@
-# Session lifecycle
+# Sessions
 
-## Sub-features
+Run `cargo test --locked -p plaud-protocol -p plaud-model -p plaud-sdk`.
 
-Authentication, matching replies, timeout recovery, notifications, duplicate list packets and reconnect.
+For connection and recovery changes, exercise a fresh session, a bounded timeout followed by a working request, and an unexpected link loss followed by a fresh GATT connection. For recording changes, check start, pause, resume, stop, and unsolicited button events. For transfer changes, check range continuity, cancellation, and a second transfer after the first ends.
 
-## How to get to it (user POV)
-
-Run `scripts/verification/protocol/run.mjs doctor` from the repository root.
-
-## Driving it with the protocol runner
-
-Run `scripts/verification/protocol/run.mjs run session`. PASS requires all selected suite assertions to pass and the runner to exit zero. The saved session log records the assertions.
-
-## Gotchas
-
-This uses a simulated device and synthetic credentials. Automatic retries and general reordered events have no dedicated assertions. The unknown command used in the timeout test is sent only to the simulator.
+Record which assertions the run exercised. Leave reordered packets, concurrent requests, and late responses open where the run lacks a specific assertion.

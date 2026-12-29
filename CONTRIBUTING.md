@@ -1,49 +1,23 @@
 # Contributing
 
-## Setup
+Use the Rust and Java versions in [mise.toml](mise.toml) and the platform prerequisites in [the build guide](docs/build.md). Keep source, documentation and tests in English. Localized resources and test inputs may use other languages.
 
-The repository pins its tools in [mise.toml](mise.toml). Run `mise install`, or install Node.js 26.15.1 and pnpm 12.31.0 yourself.
-
-```sh
-pnpm install
-pnpm build:packages
-```
-
-| Command             | Description                                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------------- |
-| `pnpm build`        | Build the packages and the example app.                                                              |
-| `pnpm check`        | Check formatting, lint rules and types. Build the packages first, because the apps use their output. |
-| `pnpm test`         | Run the tests of each package and app.                                                               |
-| `pnpm test:scripts` | Test the commit policy and the public content check.                                                 |
-| `pnpm format`       | Format the files.                                                                                    |
-| `pnpm public-check` | Check the tracked files for content that must not be public.                                         |
-
-## Commits
-
-Use [Conventional Commits](https://www.conventionalcommits.org/) for each commit message and pull request title, for example `fix(protocol): read an empty recording list`. A hook checks the message at each commit, and CI checks it again.
-
-## Content
-
-Contribute only work that you wrote or that you may license. The following material has no place in this repository, in an issue or in a pull request:
-
-- Apps, firmware or other files of the manufacturer, and text or code taken from them.
-- Serial numbers, account ids, tokens, keys, recordings and Bluetooth logs of real devices.
-
-`pnpm public-check` finds a part of such content. It runs at each commit, in CI and before a release. The file `scripts/public-check.json` holds its rules. It stores blocked terms as hashes. To add one, put the output of the following command into the list:
+Run these checks at the repository root before committing.
 
 ```sh
-echo 'the term' | node scripts/public-check.mjs --hash
+cargo fmt --all --check
+cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo test --workspace --locked
+python3 -m unittest discover -s scripts
+python3 tools/check-sdk.py
+python3 tools/coverage.py --baseline
+python3 scripts/public-check.py --staged
 ```
 
-To block values of your own device, set `PUBLIC_CHECK_VALUES` in the file `.env.local`, one value on each line. Git ignores that file.
+Follow [Conventional Commits](https://www.conventionalcommits.org/). Check a title with `printf '%s\n' 'fix(protocol): read an empty recording list' | python3 scripts/check-commits.py`. CI checks the PR title, text and commit range. Keep the package version in the root Cargo manifest. Regenerate both languages after changing an exported type. Edit the Rust declarations or generation settings, never the generated output.
 
-A binary file needs a review. Add its SHA-256 hash to `allowedBinaries`, and name its source in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Contribute only material you have permission to license. Keep manufacturer software, account data, personal recordings, real device identifiers and Bluetooth captures out of Git, CI, issues and pull requests. See [the firmware guide](docs/firmware.md) for private local inputs. Report security concerns through [SECURITY.md](SECURITY.md).
 
-## Releases
+The [public content check](scripts/public-check.py) accepts extra blocked values in the `PUBLIC_CHECK_VALUES` environment variable, one per line. Use `--hash` with standard input for new blocked terms. Review any binary before adding its hash to [the rules](scripts/public-check.json) and record its origin and license in [the notices](THIRD_PARTY_NOTICES.md). Inspect the files yourself as well. The scanner cannot identify arbitrary opaque bytes.
 
-All packages share one version. Run `pnpm changeset` in a pull request that changes a package.
-
-1. Run `pnpm changeset version` on a branch, and merge the result to `main`.
-2. Wait for CI, and start the **Release** workflow on `main`.
-
-The workflow packs the packages, checks the archives, and publishes each version that GitHub Packages does not have. For a preview, run `pnpm changeset pre enter next` before the first step.
+The manual package workflow builds and checks local outputs on main. It has no publication step. See [verification](docs/verification.md) for the model, native applications and separate hardware checks.

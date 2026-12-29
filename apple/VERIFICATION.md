@@ -1,0 +1,29 @@
+# Verify the Apple migration
+
+Run from the repository root after generating the native bindings with `python3 tools/bindings.py apple`. Generate the macOS host package with `python3 tools/bindings.py host` before running its test. On a host with more than one Swift installation, `xcrun swift` selects Xcode's Swift toolchain.
+
+```sh
+xcrun swift test --package-path apple
+xcrun swift test --package-path apple/HostTesting
+xcrun swift run --package-path apple/Consumer Consumer
+xcodegen generate --spec apple/Example/project.yml
+xcodebuild -project apple/Example/PlaudExample.xcodeproj -scheme PlaudExample \
+  -destination 'generic/platform=iOS Simulator' CODE_SIGN_IDENTITY=- build-for-testing
+```
+
+The SDK tests use a local model. They cover recording commands, hardware button events, settings, offline copies, verified and confirmed deletion, download, rename, trash, and restoration. The host test starts its own loopback bridge, controls it over HTTP, loses the GATT link, and opens a fresh connection. The standalone consumer links the production Swift SDK from a second package.
+
+To run the iOS unit tests, select an installed simulator destination in Xcode. Keep simulator signing enabled so the app can use its private Keychain access group. The tests exercise a separate Keychain item and decode a downloaded Ogg recording and successive live audio batches through Core Audio. Set the two bridge environment variables in the test action to run the external-bridge case.
+
+## Manual checks
+
+Use [the example launch options](README.md#build-the-ios-example). For visual checks, use both English and Korean and an accessibility Dynamic Type size.
+
+1. From **Welcome**, open **Sign in**, enter incomplete fields, and submit. The form keeps the draft and gives a recovery action. With authorized credentials and response key, complete sign-in and pick a nearby recorder. Deny Bluetooth access, grant it from Settings, and return. Check that discovery resumes.
+2. Start the local simulation. In **Recordings**, start, pause, resume, listen live across multiple audio batches, stop listening, and stop recording. Use the simulated record button to start and stop another recording. Check that the timer and list track both workflows.
+3. Disable automatic download in **Settings**. Connect the external bridge and add a recording long enough to cancel a transfer. In **Recordings**, start a transfer, stop it, and resume from the partial recording. Turn automatic download on and have the bridge add a recording through its record button. Check that it arrives on the phone when the recording ends.
+4. For a downloaded item, play, pause, seek with the slider, skip in both directions, change speed, share, and rename. Move it to trash. Restore it from **Settings** and open it again. Empty the trash only with expendable test copies.
+5. In **Device**, check the reported name, battery, storage, serial, and firmware. Change the name, battery mode, beacon, Find My state, and USB policy. Reconnect after resetting Find My. Use **Settings** to check the available firmware version with a real signed-in device.
+6. Prepare **Free up the device** after downloading at least one recording. Check that the confirmation counts verified copies and that a downloaded copy remains usable afterward. For a recording without a copy, open the individual delete action and verify that the loss warning appears before confirmation.
+7. With the bridge connected, drop the link while the app is active and after returning from the background. Check that it reconnects without affecting downloaded copies. On a physical Note Pro, check CoreBluetooth state restoration, the recorder button, and transfer behavior when the screen locks.
+8. Forget a bound recorder and choose it again. Sign out and sign in with the same account. Check that the library belongs to the restored account and that recording files survived the round trip.

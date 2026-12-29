@@ -1,0 +1,216 @@
+baseline_path	status	destination	reason
+.changeset/config.json	retired	-	npm changesets publishing is outside this migration.
+.editorconfig	retained	.editorconfig	Repository editor defaults.
+.github/workflows/ci.yml	replaced	.github/workflows/ci.yml	CI moves to Rust and native binding checks.
+.github/workflows/conventional-commits.yml	replaced	scripts/check-commits.py	Conventional Commit validation uses a Python CLI.
+.github/workflows/mirror.yml	retained	.github/workflows/mirror.yml	Repository mirror workflow.
+.github/workflows/release.yml	replaced	.github/workflows/release.yml	Local native package verification replaces npm publication. No remote publication is performed.
+.gitignore	replaced	.gitignore	Ignore native build products and local evidence.
+.node-version	retired	-	Node toolchain pin for the TypeScript workspace.
+.npmrc	retired	-	npm workspace configuration.
+.vite-hooks/commit-msg	replaced	scripts/check-commits.py	Python CLI owns message validation. The Vite hook entrypoint is retired.
+.vite-hooks/pre-commit	retired	-	Vite hook entrypoint for legacy Node tooling.
+AGENTS.md	retained	AGENTS.md	Repository instructions.
+CONTRIBUTING.md	replaced	CONTRIBUTING.md	Contributor workflow moves to native tooling.
+LICENSE	retained	LICENSE	Project code license.
+LICENSE-DOCS	retained	LICENSE-DOCS	Project documentation license.
+NOTICE	retained	NOTICE	Project attribution.
+README.md	replaced	README.md	Native SDK, examples, and testing entry points.
+SECURITY.md	retained	SECURITY.md	Project security policy.
+THIRD_PARTY_NOTICES.md	retained	THIRD_PARTY_NOTICES.md	Third-party attribution.
+agents.toml	retained	agents.toml	Agent skill registration.
+apps/example-core/package.json	replaced	crates/plaud-sdk|android|apple	Native package, example, or build configuration replaces this workspace file.
+apps/example-core/src/account.ts	replaced	crates/plaud-account|crates/plaud-sdk	Sign-in, restore, and account state.
+apps/example-core/src/accountServer.ts	replaced	crates/plaud-account	Account API and firmware update lookup.
+apps/example-core/src/appModel.ts	replaced	crates/plaud-sdk|android/app/src/main/kotlin/dev/h82/plaud/example/PlaudSession.kt|apple/Example/PlaudExample/AppModel.swift	SDK operations and native app lifecycle.
+apps/example-core/src/connectedDevice.ts	replaced	crates/plaud-sdk/src/device.rs|android/app/src/main/kotlin/dev/h82/plaud/example/PlaudSession.kt|apple/Example/PlaudExample/AppModel.swift	Device commands and active connection state.
+apps/example-core/src/deviceLink.ts	replaced	crates/plaud-protocol|android/app/src/main/kotlin/dev/h82/plaud/example/PlaudSession.kt|apple/Example/PlaudExample/AppModel.swift	Native transport and link lifecycle.
+apps/example-core/src/environment.ts	replaced	android|apple	Native app dependencies and device adapters.
+apps/example-core/src/format.ts	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/Components.kt|apple/Example/PlaudExample/AppSupport.swift	Native display formatting.
+apps/example-core/src/index.ts	replaced	crates/plaud-sdk|android|apple	SDK exports and native app state.
+apps/example-core/src/linkText.ts	replaced	android/app/src/main/res/values/strings.xml|apple/Example/PlaudExample/en.lproj/Localizable.strings	Connection state copy.
+apps/example-core/src/problem.ts	replaced	android|apple	User-visible device and account errors.
+apps/example-core/src/recordingList.ts	replaced	crates/plaud-sdk/src/recordings.rs|android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/RecordingsView.swift	Recording metadata and native list state.
+apps/example-core/src/simulatorEnvironment.ts	replaced	crates/plaud-testing	Native testing link and synthetic identity.
+apps/example-core/src/store.ts	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/SecretStore.kt|apple/Example/PlaudExample/Credentials.swift	Native storage and platform credentials.
+apps/example-core/src/texts.ts	replaced	android|apple	Native app strings.
+apps/example-core/test/appModel.test.ts	unverified	crates/plaud-sdk|android|apple	See tests.tsv for individual cases and their evidence gaps.
+apps/example-core/tsconfig.json	retired	-	Legacy TypeScript or Jest configuration.
+apps/example-react-native/.gitignore	replaced	android|apple	Native package, example, or build configuration replaces this workspace file.
+apps/example-react-native/README.md	replaced	android|apple	Native package, example, or build configuration replaces this workspace file.
+apps/example-react-native/app.config.ts	replaced	android|apple	Native package, example, or build configuration replaces this workspace file.
+apps/example-react-native/jest.config.js	retired	-	Legacy TypeScript or Jest configuration.
+apps/example-react-native/locales/en.json	replaced	android/app/src/main/res/values/strings.xml|apple/Example/PlaudExample/en.lproj/Localizable.strings	English native string resources. Translation and layout parity are unverified.
+apps/example-react-native/locales/ko.json	replaced	android/app/src/main/res/values-ko/strings.xml|apple/Example/PlaudExample/ko.lproj/Localizable.strings	Korean native string resources. Translation and layout parity are unverified.
+apps/example-react-native/package.json	replaced	android|apple	Native package, example, or build configuration replaces this workspace file.
+apps/example-react-native/src/app/(signed-out)/_layout.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/PlaudExampleApp.swift	Signed-out navigation. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/(signed-out)/sign-in.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/OnboardingViews.swift	Account sign-in form. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/(signed-out)/welcome.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/OnboardingViews.swift	Welcome and connection mode selection. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/(tabs)/(device)/_layout.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/PlaudExampleApp.swift	Device navigation. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/(tabs)/(device)/device.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample	Device state and settings controls. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/(tabs)/(recordings)/_layout.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/PlaudExampleApp.swift	Recordings navigation. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/(tabs)/(recordings)/index.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/RecordingsView.swift	Recording list and download state. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/(tabs)/(recordings)/recording/[id].tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/RecordingsView.swift	Recording detail, playback, and sharing. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/(tabs)/(settings)/_layout.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/PlaudExampleApp.swift	Settings navigation. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/(tabs)/(settings)/settings.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample	Preferences and account actions. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/(tabs)/(settings)/trash.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample	Local trash and restore controls. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/(tabs)/_layout.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/PlaudExampleApp.swift	Top-level native app navigation. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/_layout.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/PlaudExampleApp.swift	App lifecycle and root navigation. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/choose-device.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/OnboardingViews.swift	Bluetooth scan and device selection. See the test ledger for native parity gaps.
+apps/example-react-native/src/app/rename.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/RecordingsView.swift	Recording rename action. See the test ledger for native parity gaps.
+apps/example-react-native/src/phoneEnvironment.ts	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/PlaudSession.kt|apple/Example/PlaudExample/AppModel.swift	Bluetooth, file, and secure storage adapters. See the test ledger for native parity gaps.
+apps/example-react-native/src/ui/ActionButton.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/Components.kt|apple/Example/PlaudExample/AppSupport.swift	Native action buttons. See the test ledger for native parity gaps.
+apps/example-react-native/src/ui/AppProvider.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/PlaudSession.kt|apple/Example/PlaudExample/AppModel.swift	App state and dependency wiring. See the test ledger for native parity gaps.
+apps/example-react-native/src/ui/Field.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/Components.kt|apple/Example/PlaudExample/OnboardingViews.swift	Native text input. See the test ledger for native parity gaps.
+apps/example-react-native/src/ui/Glyph.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/Components.kt|apple/Example/PlaudExample/AppSupport.swift	Native icons. See the test ledger for native parity gaps.
+apps/example-react-native/src/ui/Player.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/AudioPlaybackView.swift	Native audio playback controls. See the test ledger for native parity gaps.
+apps/example-react-native/src/ui/RecorderCard.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/RecordingView.swift	Recorder status and controls. See the test ledger for native parity gaps.
+apps/example-react-native/src/ui/RecordingRow.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/MainActivity.kt|apple/Example/PlaudExample/RecordingsView.swift	Recording row and download state. See the test ledger for native parity gaps.
+apps/example-react-native/src/ui/Text.tsx	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/Components.kt|apple/Example/PlaudExample/AppSupport.swift	Native text rendering. See the test ledger for native parity gaps.
+apps/example-react-native/src/ui/colors.ts	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/Components.kt|apple/Example/PlaudExample/AppSupport.swift	Native color styling. See the test ledger for native parity gaps.
+apps/example-react-native/src/ui/format.ts	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/Components.kt|apple/Example/PlaudExample/AppSupport.swift	Recording label and size formatting. See the test ledger for native parity gaps.
+apps/example-react-native/src/ui/texts.ts	replaced	android/app/src/main/res/values/strings.xml|apple/Example/PlaudExample/en.lproj/Localizable.strings	Native app strings. See the test ledger for native parity gaps.
+apps/example-react-native/src/ui/useAction.ts	replaced	android/app/src/main/kotlin/dev/h82/plaud/example/PlaudSession.kt|apple/Example/PlaudExample/AppModel.swift	UI dispatch of asynchronous actions. See the test ledger for native parity gaps.
+apps/example-react-native/test/screens.test.tsx	unverified	android|apple	See tests.tsv for individual cases and their evidence gaps.
+apps/example-react-native/tsconfig.json	retired	-	Legacy TypeScript or Jest configuration.
+commitlint.config.mjs	replaced	scripts/check-commits.py	The Python CLI defines the Conventional Commit rules.
+docs/account.md	replaced	docs/account.md	Native documentation. Historical device evidence stays labeled by platform and date.
+docs/protocol.md	replaced	docs/protocol.md	Native documentation. Historical device evidence stays labeled by platform and date.
+docs/recordings.md	replaced	docs/recordings.md	Native documentation. Historical device evidence stays labeled by platform and date.
+docs/verification-results.md	replaced	docs/verification-results.md	Native documentation. Historical device evidence stays labeled by platform and date.
+docs/verification.md	replaced	docs/verification.md	Native documentation. Historical device evidence stays labeled by platform and date.
+mise.toml	replaced	mise.toml	Pins Rust and Java tool versions for the native workspace.
+package.json	replaced	Cargo.toml	Rust workspace manifest and build entry point.
+packages/emulator/CHANGELOG.md	retired	-	Legacy npm package release notes remain in the pinned baseline.
+packages/emulator/LICENSE	replaced	LICENSE	Repository-wide license and attribution.
+packages/emulator/NOTICE	replaced	NOTICE	Repository-wide license and attribution.
+packages/emulator/README.md	replaced	docs/emulator.md	Emulator and control documentation.
+packages/emulator/package.json	replaced	crates/plaud-emulator	Native package, example, or build configuration replaces this workspace file.
+packages/emulator/src/bridge.ts	replaced	crates/plaud-emulator|crates/plaud-testing	HTTP bridge and native test client.
+packages/emulator/src/cli.ts	replaced	crates/plaud-emulator	Rust emulator CLI and server lifecycle.
+packages/emulator/src/client.ts	replaced	crates/plaud-testing	Native companion test link.
+packages/emulator/src/commands.ts	replaced	crates/plaud-model|crates/plaud-emulator	Synthetic device commands and server control.
+packages/emulator/src/emulator.ts	replaced	crates/plaud-model|crates/plaud-emulator	Device model and emulator service.
+packages/emulator/src/index.ts	replaced	crates/plaud-emulator|crates/plaud-host	Rust service and generated host API.
+packages/emulator/src/server.ts	replaced	crates/plaud-emulator	WebSocket GATT and HTTP control.
+packages/emulator/src/testing.ts	replaced	crates/plaud-testing|crates/plaud-host	Native testing and host services.
+packages/emulator/src/wire.ts	replaced	crates/plaud-emulator/src/wire.rs	Emulator message codecs.
+packages/emulator/test/cli.test.ts	unverified	crates/plaud-emulator	See tests.tsv for individual cases and their evidence gaps.
+packages/emulator/test/emulator.test.ts	unverified	crates/plaud-emulator	See tests.tsv for individual cases and their evidence gaps.
+packages/emulator/test/helpers.ts	unverified	crates/plaud-emulator	Legacy test helper. Native fixture and helper parity is unverified.
+packages/emulator/test/wire.test.ts	unverified	crates/plaud-emulator	See tests.tsv for individual cases and their evidence gaps.
+packages/emulator/tsconfig.build.json	retired	-	Legacy TypeScript or Jest configuration.
+packages/emulator/tsconfig.json	retired	-	Legacy TypeScript or Jest configuration.
+packages/protocol/CHANGELOG.md	retired	-	Legacy npm package release notes remain in the pinned baseline.
+packages/protocol/LICENSE	replaced	LICENSE	Repository-wide license and attribution.
+packages/protocol/NOTICE	replaced	NOTICE	Repository-wide license and attribution.
+packages/protocol/README.md	replaced	crates/plaud-protocol/README.md	Protocol crate role and documentation.
+packages/protocol/package.json	replaced	crates/plaud-protocol	Native package, example, or build configuration replaces this workspace file.
+packages/protocol/src/account/client.ts	replaced	crates/plaud-account	Account HTTP and response handling.
+packages/protocol/src/account/index.ts	replaced	crates/plaud-account	Account API.
+packages/protocol/src/account/responseCipher.ts	replaced	crates/plaud-account	Existing account response decoding for the configured account service.
+packages/protocol/src/advertisement.ts	replaced	crates/plaud-protocol/src/advertisement.rs	Note Pro manufacturer data parsing.
+packages/protocol/src/audio.ts	replaced	crates/plaud-library/src/audio.rs	Encrypted recording decoding.
+packages/protocol/src/base64.ts	replaced	crates/plaud-account	Base64 uses standard Rust dependencies at callers.
+packages/protocol/src/bytes.ts	replaced	crates/plaud-protocol	Little-endian and text conversions use Rust operations and protocol helpers.
+packages/protocol/src/commands.ts	replaced	crates/plaud-protocol/src/commands.rs	Command encoding and reply parsing.
+packages/protocol/src/crc.ts	replaced	crates/plaud-library	Recording integrity checks.
+packages/protocol/src/gatt.ts	replaced	crates/plaud-protocol|crates/plaud-sdk	Transport and public GATT callback contract.
+packages/protocol/src/index.ts	replaced	crates/plaud-protocol|crates/plaud-sdk	Rust modules and generated SDK exports.
+packages/protocol/src/keyExchange.ts	replaced	crates/plaud-protocol/src/key_exchange.rs	Key exchange framing for authorized connections.
+packages/protocol/src/library/decrypt.ts	replaced	crates/plaud-library/src/audio.rs	Recording decode and integrity checks.
+packages/protocol/src/library/files.ts	replaced	crates/plaud-library	Filesystem persistence and organization.
+packages/protocol/src/library/index.ts	replaced	crates/plaud-library|crates/plaud-sdk	Recording library API and generated exports.
+packages/protocol/src/library/library.ts	replaced	crates/plaud-library	Local metadata and recording lifecycle.
+packages/protocol/src/library/source.ts	replaced	crates/plaud-protocol|crates/plaud-sdk	SDK downloads authorized recording data from the device session.
+packages/protocol/src/library/sync.ts	replaced	crates/plaud-library|crates/plaud-sdk	Local resume, verification, and native SDK sync.
+packages/protocol/src/ogg.ts	replaced	crates/plaud-library/src/ogg.rs	Ogg page checks and playback stream selection.
+packages/protocol/src/radio.ts	replaced	android|apple	Native Bluetooth scanning and connections.
+packages/protocol/src/rsa.ts	replaced	crates/plaud-protocol|crates/plaud-library	Standard Rust RSA implementation where the wire and recording formats require it.
+packages/protocol/src/session.ts	replaced	crates/plaud-protocol	Request, event, and transfer handling.
+packages/protocol/src/simulator/index.ts	replaced	crates/plaud-model|crates/plaud-testing	Native device model and test link.
+packages/protocol/src/simulator/memoryFiles.ts	unverified	crates/plaud-library	Memory filesystem fixture. Native test storage parity is unverified.
+packages/protocol/src/simulator/recordingFile.ts	replaced	crates/plaud-model	Synthetic device recording files.
+packages/protocol/src/simulator/sampleAudio.ts	replaced	crates/plaud-model	Synthetic recording fixture audio.
+packages/protocol/src/simulator/simulatedCredentials.ts	replaced	crates/plaud-model	Synthetic, test-only identity material.
+packages/protocol/src/simulator/simulatedLink.ts	replaced	crates/plaud-model|crates/plaud-testing	In-process synthetic GATT.
+packages/protocol/src/simulator/simulatedNotePro.ts	replaced	crates/plaud-model	Deterministic Note Pro state machine.
+packages/protocol/src/stream.ts	replaced	crates/plaud-library|crates/plaud-sdk	Short live monitor snapshot. The old incremental playback interfaces have no direct native replacement.
+packages/protocol/test/account.test.ts	replaced	crates/plaud-account/src/tests.rs	Local HTTPS request fixtures cover identity, regional routing, owner registration checks, refusal and version lookup.
+packages/protocol/test/audio.test.ts	unverified	crates/plaud-protocol	See tests.tsv for individual cases and their evidence gaps.
+packages/protocol/test/base64.test.ts	replaced	crates/plaud-protocol/tests/wire.rs	Protocol encoding tests replace JavaScript-specific transport codec tests.
+packages/protocol/test/library.test.ts	unverified	crates/plaud-protocol	See tests.tsv for individual cases and their evidence gaps.
+packages/protocol/test/nodeFiles.ts	unverified	crates/plaud-protocol	Legacy test helper. Native fixture and helper parity is unverified.
+packages/protocol/test/protocol.test.ts	unverified	crates/plaud-protocol	See tests.tsv for individual cases and their evidence gaps.
+packages/protocol/test/session.test.ts	unverified	crates/plaud-protocol	See tests.tsv for individual cases and their evidence gaps.
+packages/protocol/test/simulator.test.ts	unverified	crates/plaud-protocol	See tests.tsv for individual cases and their evidence gaps.
+packages/protocol/test/stream.test.ts	replaced	crates/plaud-library/tests/formats.rs	Incremental decoding has tests for incomplete pages, chunk boundaries, encrypted audio, and segment resets.
+packages/protocol/tsconfig.build.json	retired	-	Legacy TypeScript or Jest configuration.
+packages/protocol/tsconfig.json	retired	-	Legacy TypeScript or Jest configuration.
+packages/react-native/CHANGELOG.md	retired	-	Legacy npm package release notes remain in the pinned baseline.
+packages/react-native/LICENSE	replaced	LICENSE	Repository-wide license and attribution.
+packages/react-native/NOTICE	replaced	NOTICE	Repository-wide license and attribution.
+packages/react-native/README.md	replaced	android|apple	Native package, example, or build configuration replaces this workspace file.
+packages/react-native/package.json	replaced	android|apple	Native package, example, or build configuration replaces this workspace file.
+packages/react-native/src/central.ts	replaced	android/sdk/src/main/kotlin/dev/h82/plaud/AndroidBle.kt|apple/Sources/Plaud/BluetoothGatt.swift	Native GATT discovery, subscription, and connection lifecycle.
+packages/react-native/src/expoFiles.ts	replaced	android|apple	Local recording persistence via native storage.
+packages/react-native/src/index.ts	replaced	android|apple	SDK and platform entry points.
+packages/react-native/src/radio.ts	replaced	android/sdk/src/main/kotlin/dev/h82/plaud/AndroidBle.kt|apple/Sources/Plaud/BluetoothRadio.swift	Native Bluetooth discovery.
+packages/react-native/test/central.test.ts	unverified	android|apple	See tests.tsv for individual cases and their evidence gaps.
+packages/react-native/test/expoFiles.test.ts	unverified	android|apple	See tests.tsv for individual cases and their evidence gaps.
+packages/react-native/test/radio.test.ts	unverified	android|apple	See tests.tsv for individual cases and their evidence gaps.
+packages/react-native/tsconfig.build.json	retired	-	Legacy TypeScript or Jest configuration.
+packages/react-native/tsconfig.json	retired	-	Legacy TypeScript or Jest configuration.
+packages/web/CHANGELOG.md	retired	-	Web Bluetooth and the npm Web package are outside the native SDK target.
+packages/web/LICENSE	replaced	LICENSE	Repository-wide license and attribution cover retained code and documentation.
+packages/web/NOTICE	replaced	NOTICE	Repository-wide license and attribution cover retained code and documentation.
+packages/web/README.md	retired	-	Web Bluetooth and the npm Web package are outside the native SDK target.
+packages/web/package.json	retired	-	Web Bluetooth and the npm Web package are outside the native SDK target.
+packages/web/src/bluetooth.ts	retired	-	Web Bluetooth and the npm Web package are outside the native SDK target.
+packages/web/src/index.ts	retired	-	Web Bluetooth and the npm Web package are outside the native SDK target.
+packages/web/test/web.test.ts	retired	-	Web Bluetooth and the npm Web package are outside the native SDK target.
+packages/web/tsconfig.build.json	retired	-	Web Bluetooth and the npm Web package are outside the native SDK target.
+packages/web/tsconfig.json	retired	-	Web Bluetooth and the npm Web package are outside the native SDK target.
+pnpm-lock.yaml	replaced	Cargo.lock	Cargo lockfile pins Rust dependencies.
+pnpm-workspace.yaml	replaced	Cargo.toml	Cargo declares Rust workspace members.
+scripts/clean.mjs	retired	-	Legacy pnpm and Expo build cleanup.
+scripts/commitlint.test.mjs	replaced	scripts/test_public_check.py	The Python cases exercise the prior acceptance and rejection fixtures.
+scripts/public-check.json	replaced	scripts/public-check.py	Publication scanner policy. See the per-case test ledger for proof gaps.
+scripts/public-check.mjs	replaced	scripts/public-check.py	Native repository publication scanner.
+scripts/public-check.test.mjs	replaced	scripts/test_public_check.py	Python CLI regressions cover text, artifacts, and Git history.
+scripts/publish.mjs	retired	-	Legacy npm package publication.
+scripts/run.mjs	replaced	Cargo.toml	Cargo workspace build and test commands.
+scripts/verification/ble.mjs	unverified	skills/verify-ble/SKILL.md	The prior macOS BLE runner was retired. Physical observations have a manual native workflow.
+scripts/verification/journey.mjs	unverified	skills/verify-ble/SKILL.md	Legacy Mac read journey. Equivalent executable journey is unverified.
+scripts/verification/journey.test.mjs	replaced	crates/plaud-sdk/tests/concurrent_session.rs|apple/HostTesting/Tests/PlaudHostTests/BridgeTests.swift	The SDK rejects a missing frame. The Swift host tests status and busy refusal over a separate model.
+scripts/verification/matrix.mjs	replaced	scripts/verification/matrix.py	Builds Markdown and JSON matrices with independent historical columns.
+scripts/verification/mobile/alignment.py	replaced	scripts/verification/mobile/alignment.py	Checks load segment alignment in the native Android example APK.
+scripts/verification/mobile/verify.mjs	replaced	skills/verify/SKILL.md	Native examples use their own build tools and verification instructions.
+scripts/verification/native/build.sh	retired	-	Build helper for the retired standalone macOS probe.
+scripts/verification/native/central.swift	unverified	apple/Sources/Plaud/BluetoothGatt.swift|apple/Sources/Plaud/BluetoothRadio.swift	Native CoreBluetooth adapters take over BLE operations. Standalone macOS probe parity is unverified.
+scripts/verification/protocol/run.mjs	replaced	skills/verify-protocol/SKILL.md	Cargo suites replace Node protocol runners.
+scripts/verification/transport.mjs	replaced	crates/plaud-testing|crates/plaud-host	Test-only UniFFI transports provide local and host bridge control.
+scripts/verification/ui.mjs	replaced	skills/verify/SKILL.md	Native app verification workflow.
+skills/verify-ble/SKILL.md	replaced	skills/verify-ble/SKILL.md	Native verification scenario and observable result.
+skills/verify-ble/features/README.md	replaced	skills/verify-ble/features/README.md	Native verification scenario and observable result.
+skills/verify-ble/features/link.md	replaced	skills/verify-ble/features/link.md	Native verification scenario and observable result.
+skills/verify-ble/features/record.md	replaced	skills/verify-ble/features/record.md	Native verification scenario and observable result.
+skills/verify-ble/features/status.md	replaced	skills/verify-ble/features/status.md	Native verification scenario and observable result.
+skills/verify-ble/features/transfer.md	replaced	skills/verify-ble/features/transfer.md	Native verification scenario and observable result.
+skills/verify-protocol/SKILL.md	replaced	skills/verify-protocol/SKILL.md	Native verification scenario and observable result.
+skills/verify-protocol/features/README.md	replaced	skills/verify-protocol/features/README.md	Native verification scenario and observable result.
+skills/verify-protocol/features/emulator.md	replaced	skills/verify-protocol/features/emulator.md	Native verification scenario and observable result.
+skills/verify-protocol/features/frames.md	replaced	skills/verify-protocol/features/frames.md	Native verification scenario and observable result.
+skills/verify-protocol/features/recordings.md	replaced	skills/verify-protocol/features/recordings.md	Native verification scenario and observable result.
+skills/verify-protocol/features/sessions.md	replaced	skills/verify-protocol/features/sessions.md	Native verification scenario and observable result.
+skills/verify/SKILL.md	replaced	skills/verify/SKILL.md	Native verification scenario and observable result.
+skills/verify/features/README.md	replaced	skills/verify/features/README.md	Native verification scenario and observable result.
+skills/verify/features/connection.md	retained	skills/verify/features/connection.md	The physical connection feature checklist applies to the native examples.
+skills/verify/features/device.md	retained	skills/verify/features/device.md	The physical status feature checklist applies to the native examples.
+skills/verify/features/files.md	retained	skills/verify/features/files.md	The physical file feature checklist applies to the native examples.
+skills/verify/features/lifecycle.md	retained	skills/verify/features/lifecycle.md	The physical lifecycle feature checklist applies to the native examples.
+skills/verify/features/recording.md	retained	skills/verify/features/recording.md	The physical recorder feature checklist applies to the native examples.
+t3.json	replaced	t3.json	The T3 test action invokes the Cargo workspace tests.
+tsconfig.base.json	retired	-	TypeScript compiler configuration.
+tsconfig.json	retired	-	TypeScript compiler configuration.
+vite.config.ts	retired	-	Legacy Vite lint, test, and formatting configuration.

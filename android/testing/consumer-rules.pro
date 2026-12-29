@@ -1,0 +1,4 @@
+-keep class com.sun.jna.** { *; }
+-keep class dev.h82.plaud.testing.** extends com.sun.jna.Structure { *; }
+-keep interface dev.h82.plaud.testing.** extends com.sun.jna.Callback { *; }
+-keep interface dev.h82.plaud.testing.** extends com.sun.jna.Library { *; }

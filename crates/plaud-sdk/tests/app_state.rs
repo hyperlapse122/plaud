@@ -1,0 +1,269 @@
+use plaud_sdk::{Gatt, PlaudClient, PlaudError};
+use plaud_testing::TestLink;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Weak,
+};
+
+enum DuringTransfer {
+    None,
+    Cancel(Weak<PlaudClient>),
+    PressRecord(Weak<PlaudClient>),
+}
+
+struct Adapter {
+    link: Arc<TestLink>,
+    action: DuringTransfer,
+    fired: AtomicBool,
+}
+
+impl Gatt for Adapter {
+    fn write(&self, data: Vec<u8>) -> bool {
+        self.link.write(data)
+    }
+
+    fn receive(&self, timeout_ms: u32) -> Option<Vec<u8>> {
+        let client = match &self.action {
+            DuringTransfer::None => None,
+            DuringTransfer::Cancel(client) | DuringTransfer::PressRecord(client) => {
+                client.upgrade()
+            }
+        };
+        if client
+            .as_ref()
+            .is_some_and(|client| client.progress().is_some_and(|p| p.received > 0))
+            && !self.fired.swap(true, Ordering::SeqCst)
+        {
+            match &self.action {
+                DuringTransfer::Cancel(_) => client.unwrap().cancel(),
+                DuringTransfer::PressRecord(_) => command(&self.link, "press_record", "{}"),
+                DuringTransfer::None => unreachable!(),
+            }
+        }
+        self.link.receive(timeout_ms)
+    }
+
+    fn disconnect(&self) {
+        self.link.disconnect();
+    }
+}
+
+fn command(link: &TestLink, method: &str, params: &str) {
+    let reply = link.command(method.into(), params.into());
+    assert!(!reply.contains("error"), "{reply}");
+}
+
+fn connect(
+    client: &Arc<PlaudClient>,
+    link: &Arc<TestLink>,
+    action: DuringTransfer,
+) -> plaud_sdk::DeviceStatus {
+    client
+        .connect_test(Box::new(Adapter {
+            link: link.clone(),
+            action,
+            fired: AtomicBool::new(false),
+        }))
+        .unwrap()
+}
+
+fn setup(options: &str) -> (tempfile::TempDir, Arc<PlaudClient>, Arc<TestLink>) {
+    let folder = tempfile::tempdir().unwrap();
+    let client = PlaudClient::new(folder.path().display().to_string());
+    let link = Arc::new(TestLink::local(options.into()).unwrap());
+    (folder, client, link)
+}
+
+#[test]
+fn already_running_recording_is_visible_when_connecting() {
+    let (_folder, client, link) = setup(r#"{"now":1700000000000,"recordingSeconds":[]}"#);
+    command(&link, "press_record", "{}");
+    command(&link, "advance_time", r#"{"milliseconds":2000}"#);
+    let state = connect(&client, &link, DuringTransfer::None);
+    assert_eq!(state.phase, "recording");
+    assert_ne!(state.session_id, 0);
+    assert!(client.recordings().unwrap().is_empty());
+    client.stop_recording().unwrap();
+    client.auto_sync().unwrap();
+    let items = client.recordings().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].session_id, state.session_id);
+    assert!(items[0].downloaded);
+}
+
+#[test]
+fn button_events_follow_start_and_stop_and_allow_sync() {
+    let (_folder, client, link) = setup(r#"{"now":1700000000000,"recordingSeconds":[]}"#);
+    connect(&client, &link, DuringTransfer::None);
+    command(&link, "press_record", "{}");
+    let started = (0..8).find_map(|_| client.poll(50).unwrap()).unwrap();
+    assert_eq!(started.phase, "recording");
+    command(&link, "advance_time", r#"{"milliseconds":3000}"#);
+    command(&link, "press_record", "{}");
+    let stopped = (0..8).find_map(|_| client.poll(50).unwrap()).unwrap();
+    assert_eq!(stopped.phase, "idle");
+    client.auto_sync().unwrap();
+    let item = &client.recordings().unwrap()[0];
+    assert_eq!(item.session_id, started.session_id);
+    assert!(item.downloaded && item.playback_path.is_some());
+    assert_eq!(item.seconds, 3);
+}
+
+#[test]
+fn cancel_sync_keeps_partial_and_leaves_later_entries_pending() {
+    let (_folder, client, link) = setup(r#"{"now":1700000000000,"recordingSeconds":[12,12]}"#);
+    connect(
+        &client,
+        &link,
+        DuringTransfer::Cancel(Arc::downgrade(&client)),
+    );
+    assert!(matches!(client.auto_sync(), Err(PlaudError::Cancelled)));
+    assert!(client.progress().is_none());
+    let pending = client.recordings().unwrap();
+    assert_eq!(pending.len(), 2);
+    assert!(pending.iter().all(|entry| !entry.downloaded));
+    assert_eq!(
+        pending
+            .iter()
+            .filter(|entry| entry.partial_bytes > 0)
+            .count(),
+        1
+    );
+    client.auto_sync().unwrap();
+    assert!(client
+        .recordings()
+        .unwrap()
+        .iter()
+        .all(|entry| entry.downloaded));
+}
+
+#[test]
+fn button_recording_interrupts_download_and_explicit_sync_resumes_it() {
+    let (_folder, client, link) = setup(r#"{"now":1700000000000,"recordingSeconds":[12]}"#);
+    connect(
+        &client,
+        &link,
+        DuringTransfer::PressRecord(Arc::downgrade(&client)),
+    );
+    assert!(client.auto_sync().is_err());
+    assert!(client.progress().is_none());
+    let started = (0..8).find_map(|_| client.poll(50).unwrap()).unwrap();
+    assert_eq!(started.phase, "recording");
+    command(&link, "advance_time", r#"{"milliseconds":3000}"#);
+    command(&link, "press_record", "{}");
+    assert_eq!(
+        (0..8).find_map(|_| client.poll(50).unwrap()).unwrap().phase,
+        "idle"
+    );
+    let pending = client.recordings().unwrap();
+    assert_eq!(pending.len(), 2);
+    assert!(pending.iter().any(|entry| entry.partial_bytes > 0));
+    client.auto_sync().unwrap();
+    assert!(client
+        .recordings()
+        .unwrap()
+        .iter()
+        .all(|entry| entry.downloaded));
+}
+
+#[test]
+fn signing_out_forgets_identity_without_deleting_downloaded_audio() {
+    let (_folder, client, link) = setup(r#"{"now":1700000000000,"recordingSeconds":[3]}"#);
+    connect(&client, &link, DuringTransfer::None);
+    client.auto_sync().unwrap();
+    let path = client.recordings().unwrap()[0]
+        .playback_path
+        .clone()
+        .unwrap();
+    let before = std::fs::read(&path).unwrap();
+    client.sign_out().unwrap();
+    assert!(client.export_secrets().is_none());
+    assert!(client.saved_serial().is_none());
+    assert!(matches!(client.recordings(), Err(PlaudError::SignedOut)));
+    assert_eq!(std::fs::read(path).unwrap(), before);
+}
+
+#[test]
+fn missing_response_key_is_rejected_before_sign_in() {
+    let folder = tempfile::tempdir().unwrap();
+    let client = PlaudClient::new(folder.path().display().to_string());
+    let error = client
+        .sign_in(
+            "simulated@example.invalid".into(),
+            "synthetic-password".into(),
+            String::new(),
+        )
+        .unwrap_err();
+    assert!(matches!(error, PlaudError::Account { .. }));
+    assert!(error.to_string().to_lowercase().contains("key"));
+    assert!(client.export_secrets().is_none());
+}
+
+#[test]
+fn changed_settings_are_read_back_from_the_recorder() {
+    let (_folder, client, link) = setup(r#"{"now":1700000000000,"recordingSeconds":[]}"#);
+    connect(&client, &link, DuringTransfer::None);
+    client.set_battery_mode(1).unwrap();
+    client.set_beacon(true).unwrap();
+    client.set_device_name("책상 녹음기".into()).unwrap();
+    client.set_usb_disk(true).unwrap();
+    assert!(client
+        .set_device_name("열두 글자를 넘는 긴 이름입니다".into())
+        .is_err());
+    let state = client.refresh().unwrap();
+    assert_eq!(state.battery_mode, Some(1));
+    assert_eq!(state.beacon, Some(true));
+    assert_eq!(state.name, "책상 녹음기");
+}
+
+#[test]
+fn sign_out_removes_restored_owner_from_the_public_sdk() {
+    let folder = tempfile::tempdir().unwrap();
+    let client = PlaudClient::new(folder.path().display().to_string());
+    use aws_lc_rs::{
+        encoding::{AsDer, Pkcs8V1Der, PublicKeyX509Der},
+        rsa::{KeyPair, KeySize},
+        signature::KeyPair as _,
+    };
+    let key = KeyPair::generate(KeySize::Rsa2048).unwrap();
+    let private: Pkcs8V1Der = key.as_der().unwrap();
+    let public: PublicKeyX509Der = key.public_key().as_der().unwrap();
+    let saved = serde_json::json!({
+        "account": {
+            "account_id": "synthetic-owner",
+            "public_key_der": public.as_ref(),
+            "private_key_der": private.as_ref(),
+            "session": {"api_origin":"https://api.plaud.ai","access_token":"synthetic-token","response_key":format!("{}=", "A".repeat(43))}
+        },
+        "device": {"serial":"8810000000000001","signature":[5,6]}
+    });
+    client
+        .restore_secrets(serde_json::to_vec(&saved).unwrap())
+        .unwrap();
+    let mut damaged = saved.clone();
+    damaged["account"]["private_key_der"] = serde_json::json!([]);
+    assert!(client
+        .restore_secrets(serde_json::to_vec(&damaged).unwrap())
+        .is_err());
+    assert!(client.export_secrets().is_some());
+    assert_eq!(client.saved_serial().as_deref(), Some("8810000000000001"));
+    let owner_dir = folder
+        .path()
+        .join(plaud_library::sha256(b"synthetic-owner"));
+    let library = plaud_library::RecordingLibrary::open(owner_dir).unwrap();
+    let audio = plaud_library::synthetic_ogg(1);
+    let id = 1_798_264_800;
+    let size = audio.len() as u32;
+    library.append_chunk(id, size, 0, &audio).unwrap();
+    library.finish(id, size, &[]).unwrap();
+    let path = client.recordings().unwrap()[0]
+        .playback_path
+        .clone()
+        .unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), audio);
+    client.sign_out().unwrap();
+    assert!(client.export_secrets().is_none());
+    assert!(client.saved_serial().is_none());
+    assert!(matches!(client.recordings(), Err(PlaudError::SignedOut)));
+    assert_eq!(std::fs::read(path).unwrap(), audio);
+}
