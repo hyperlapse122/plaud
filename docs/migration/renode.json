@@ -1,0 +1,78 @@
+{
+  "runtime": "Renode 1.17.1",
+  "dates": "2026-12-30 KST",
+  "results": [
+    {
+      "feature": "Synthetic Cortex-M4 UART through GATT",
+      "environment": "synthetic",
+      "status": "PASS",
+      "observations": [
+        "Synthetic Cortex-M4: 304 bytes, SHA-256 01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff, PC 0x110, GPIO 0",
+        "TX ba, halted: no output, resumed: RX [01, 1f], GPIO 1",
+        "TX ff, halted: no output, resumed: RX [02, 5a], GPIO 2",
+        "Synthetic Cortex-M4: 304 bytes, SHA-256 01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff, PC 0x110, GPIO 0",
+        "TX 70, halted: no output, resumed: RX [01, d5], GPIO 1",
+        "TX c2, halted: no output, resumed: RX [02, 67], GPIO 2"
+      ]
+    },
+    {
+      "feature": "Synthetic Cortex-M4 UART through GATT",
+      "environment": "kotlin",
+      "status": "PASS",
+      "observations": [
+        "Synthetic Cortex-M4: 304 bytes, SHA-256 01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff, PC 0x110, GPIO 0",
+        "Native TX 8a, halted UART silent, resumed RX [01, 2f], GPIO 1",
+        "Native TX 7c, halted UART silent, resumed RX [02, d9], GPIO 2"
+      ]
+    },
+    {
+      "feature": "Synthetic Cortex-M4 UART through GATT",
+      "environment": "swift",
+      "status": "PASS",
+      "observations": [
+        "Synthetic Cortex-M4: 304 bytes, SHA-256 01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff, PC 0x110, GPIO 0",
+        "Native TX db, halted UART silent, resumed RX [01, 7e], GPIO 1",
+        "Native TX fa, halted UART silent, resumed RX [02, 5f], GPIO 2"
+      ]
+    },
+    {
+      "feature": "Synthetic Cortex-M4 UART through GATT",
+      "environment": "android",
+      "status": "PASS",
+      "observations": [
+        "Synthetic Cortex-M4: 304 bytes, SHA-256 01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff, PC 0x110, GPIO 0",
+        "Native TX ce, halted UART silent, resumed RX [01, 6b], GPIO 1",
+        "Native TX 68, halted UART silent, resumed RX [02, cd], GPIO 2"
+      ]
+    },
+    {
+      "feature": "Synthetic Cortex-M4 UART through GATT",
+      "environment": "ios",
+      "status": "PASS",
+      "observations": [
+        "Synthetic Cortex-M4: 304 bytes, SHA-256 01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff, PC 0x110, GPIO 0",
+        "Native TX b1, halted UART silent, resumed RX [01, 14], GPIO 1",
+        "Native TX d6, halted UART silent, resumed RX [02, 73], GPIO 2"
+      ]
+    },
+    {
+      "feature": "Note Pro load and boot",
+      "environment": "firmware",
+      "status": "BLOCKED",
+      "reason": "No authorized standalone release, verified reset map or supported board."
+    },
+    {
+      "feature": "Note Pro peripherals and GATT",
+      "environment": "firmware",
+      "status": "BLOCKED",
+      "reason": "No booted Note Pro execution context to supply responses."
+    },
+    {
+      "feature": "Note Pro recording, transfer and reconnect",
+      "environment": "firmware",
+      "status": "BLOCKED",
+      "reason": "No firmware-backed session to drive either example app."
+    }
+  ],
+  "revision": "d8bdbfb"
+}

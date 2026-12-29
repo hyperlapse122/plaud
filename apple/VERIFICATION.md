@@ -15,6 +15,8 @@ The SDK tests use a local model. They cover recording commands, hardware button 
 
 To run the iOS unit tests, select an installed simulator destination in Xcode. Keep simulator signing enabled so the app can use its private Keychain access group. The tests exercise a separate Keychain item and decode a downloaded Ogg recording and successive live audio batches through Core Audio. Set the two bridge environment variables in the test action to run the external-bridge case.
 
+Run the [Renode guest test](../docs/renode.md#run-the-native-test-clients) separately. The normal model suite skips that case. Its UART exchange proves transport to a synthetic CPU only.
+
 ## Manual checks
 
 Use [the example launch options](README.md#build-the-ios-example). For visual checks, use both English and Korean and an accessibility Dynamic Type size.

@@ -23,6 +23,8 @@ android/gradlew -p android/consumer connectedDebugAndroidTest
 
 The bridge test skips when no bridge arguments are supplied. Start a fresh host emulator and pass its endpoint and token to the test runner as `gattUrl` and `gattToken`. Use `ws://10.0.2.2:PORT/gatt` for an Android emulator. It exercises the HTTP control API and the WebSocket GATT transport against the same host model.
 
+The [Renode probe](../docs/renode.md#run-the-native-test-clients) uses its own instrumentation arguments and an isolated guest. It is skipped during model tests. On API 37 use the declared Espresso 3.7.0 dependency in the app test target.
+
 ## Screen mapping
 
 | Legacy route | Compose screen | Actions and outcomes |

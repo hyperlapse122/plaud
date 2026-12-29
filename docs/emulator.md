@@ -2,7 +2,7 @@
 
 Use the Rust model to exercise recording, device controls, and the GATT protocol without a physical recorder. The advertised serial is `8810000000000001`. Use synthetic account values with the model.
 
-The [local firmware command](firmware.md) is separate. Its [Renode runtime](renode.md) has no verified Note Pro profile. A rejected file never starts a model.
+The [local firmware command](firmware.md) is separate. Its [Renode runtime](renode.md) has no verified Note Pro profile. A rejected file never starts a model. The [synthetic CPU tests](renode.md#reproduce-the-execution-checks) use a separate GATT listener with no model or HTTP controls.
 
 ## Run the model
 

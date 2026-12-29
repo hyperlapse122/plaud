@@ -27,3 +27,7 @@ On reconnect, load the account and device signature from secure storage. Pass th
 Sign-in starts at `https://api.plaud.ai`. A reply with status `-302` can specify a regional API origin at `data.domains.api`. The client accepts one such handoff to an HTTPS subdomain of `plaud.ai` on the default port. It rejects HTTP redirects.
 
 After sign-in, the client uses the access token as a bearer token. It sends `X-Encrypt-Response: 1` for the key-pair and signature requests and uses the response key to open [Fernet replies](https://github.com/fernet/spec/blob/master/Spec.md).
+
+## Read-only firmware checks
+
+The SDK sends the current recorder version to the existing account metadata query. It returns a label only when the offered numeric build exceeds the connected build. An HTTP or service status of 401 becomes `SignedOut` so both apps can prompt for sign-in. Other service and transport errors remain account errors. This operation never retrieves update bytes. See [version labels and source limits](firmware.md).
