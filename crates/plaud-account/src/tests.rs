@@ -51,7 +51,7 @@ fn sign_in_and_reload_for_device_operations() {
         r#"{"status":0,"data":{"is_bind":false}}"#,
         r#"{"status":0}"#,
         r#"{"status":0,"data":{"is_bind":true}}"#,
-        r#"{"status":0,"data_version":{"version_code":"V67585","version_number":67585}}"#,
+        r#"{"status":0,"data_version":{"version_code":"V67585","version_number":67585,"download_url":"https://example.invalid/unused.bin","bin_md5":"unused"}}"#,
         r#"{"status":0,"data":{"version_code":"V67586","version_number":"67586"}}"#,
     ]);
     let send = |request: Request<&[u8]>| server.send(request);
@@ -71,11 +71,12 @@ fn sign_in_and_reload_for_device_operations() {
 
     let client = restored.session.client(&send).unwrap();
     assert_eq!(client.sign_serial("test-serial").unwrap(), vec![255, 238]);
-    assert!(!client.is_registered("test-serial", "881").unwrap());
-    client
-        .register_device("test-serial", "Note Pro", "881", 67328)
-        .unwrap();
-    assert!(client.is_registered("test-serial", "881").unwrap());
+    // The first check returns unbound. A second check reports an existing binding.
+    for _ in 0..2 {
+        client
+            .register_note_pro_if_needed("8810000000000001", 67585)
+            .unwrap();
+    }
     assert_eq!(
         client.firmware_version("881/region", "V 67328&").unwrap(),
         ("V67585".into(), 67585)
@@ -127,15 +128,16 @@ fn sign_in_and_reload_for_device_operations() {
     assert_eq!(calls[4].uri().path(), "/device-app/device/check-sn-info");
     assert_eq!(
         serde_json::from_slice::<Value>(calls[4].body()).unwrap(),
-        json!({"sn":"test-serial","model":"881"})
+        json!({"sn":"8810000000000001","model":"881"})
     );
     assert_eq!(calls[5].uri().path(), "/device-app/device/bind");
     assert_eq!(
         serde_json::from_slice::<Value>(calls[5].body()).unwrap(),
         json!({
-            "sn":"test-serial", "name":"Note Pro", "model":"881", "version_number":"67328",
+            "sn":"8810000000000001", "name":"Plaud Note Pro", "model":"881", "version_number":"67585",
         })
     );
+    assert_eq!(calls[6].uri().path(), "/device-app/device/check-sn-info");
     assert_eq!(calls[7].method(), Method::GET);
     assert_eq!(
         calls[7].uri().path(),
@@ -223,7 +225,7 @@ fn registration_refusal_is_not_an_unbound_recorder() {
     let account = Account::sign_in_with("a", "b", RESPONSE_KEY, &send).unwrap();
     let client = account.session.client(&send).unwrap();
     assert!(matches!(
-        client.is_registered("test-serial", "881"),
+        client.register_note_pro_if_needed("8810000000000001", 67585),
         Err(Error::Refused { status: 1 })
     ));
     assert_eq!(server.requests.borrow().len(), 3);

@@ -282,6 +282,21 @@ mod tests {
     use crate::{sha256, synthetic_ogg, RecordingLibrary, RecordingState, StoredRecording};
 
     #[test]
+    fn committed_move_replaces_the_existing_destination() {
+        let directory = tempfile::tempdir().unwrap();
+        let storage = Storage::open(directory.path()).unwrap();
+        storage.atomic_write("a.ogg", &[1, 2, 3]).unwrap();
+        storage.atomic_write("b.ogg", &[9]).unwrap();
+        storage
+            .with_manifest(|manifest| {
+                storage.commit(manifest, vec![Move::new("a.ogg", "b.ogg")], vec![])
+            })
+            .unwrap();
+        assert_eq!(storage.read("a.ogg").unwrap(), None);
+        assert_eq!(storage.read("b.ogg").unwrap(), Some(vec![1, 2, 3]));
+    }
+
+    #[test]
     fn completes_publish_after_an_interruption_between_file_moves() {
         let directory = tempfile::tempdir().unwrap();
         let audio = synthetic_ogg(1);

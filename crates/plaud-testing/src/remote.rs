@@ -23,7 +23,7 @@ use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream,
 };
 
-use crate::{authorization, endpoint, ATT_HEADER_BYTES, MAX_MTU, REQUEST_TIMEOUT};
+use crate::{authorization, endpoint, ScanObserver, ATT_HEADER_BYTES, MAX_MTU, REQUEST_TIMEOUT};
 
 const DEVICE: &str = "emulated-note-pro";
 const SERVICE: &str = "00001910-0000-1000-8000-00805f9b34fb";
@@ -54,13 +54,7 @@ impl RemoteLink {
         if url.scheme() != "ws" || url.path() != "/gatt" {
             return Err("expected a ws:// emulator GATT URL".into());
         }
-        let mut request = url
-            .as_str()
-            .into_client_request()
-            .map_err(|_| "invalid emulator WebSocket request")?;
-        request
-            .headers_mut()
-            .insert(AUTHORIZATION, authorization(token)?);
+        let request = socket_request(&url, authorization(token)?)?;
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -141,38 +135,101 @@ impl Drop for RemoteLink {
     }
 }
 
+fn socket_request(
+    url: &reqwest::Url,
+    authorization: reqwest::header::HeaderValue,
+) -> Result<Request<()>, String> {
+    let mut request = url
+        .as_str()
+        .into_client_request()
+        .map_err(|_| "invalid emulator WebSocket request")?;
+    request.headers_mut().insert(AUTHORIZATION, authorization);
+    Ok(request)
+}
+
+pub(crate) fn scan(
+    url: &reqwest::Url,
+    authorization: reqwest::header::HeaderValue,
+    timeout_ms: u32,
+    observer: &dyn ScanObserver,
+) -> Result<Vec<u8>, String> {
+    let request = socket_request(url, authorization)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| "could not create the emulator WebSocket runtime")?;
+    runtime.block_on(async {
+        timeout(Duration::from_millis(timeout_ms.into()), async {
+            let mut connection = Connection::dial(request, Some(observer), None).await?;
+            connection
+                .request(json!({"type":"scan_start"}))
+                .await?
+                .ok_or("the emulator refused the scan")?;
+            loop {
+                let message = connection.read().await?;
+                if message["type"] == "advertisement" && message["deviceId"] == DEVICE {
+                    return message["manufacturerData"]
+                        .as_str()
+                        .and_then(|data| STANDARD.decode(data).ok())
+                        .filter(|data| !data.is_empty())
+                        .ok_or_else(|| "the emulator returned an invalid advertisement".into());
+                }
+            }
+        })
+        .await
+        .map_err(|_| "emulator scan timed out")?
+    })
+}
+
 struct Connection {
     socket: Socket,
     id: String,
     request_id: u64,
-    packets: sync::SyncSender<Vec<u8>>,
+    packets: Option<sync::SyncSender<Vec<u8>>>,
 }
 
 impl Connection {
-    async fn open(
+    async fn dial(
         request: Request<()>,
-        packets: sync::SyncSender<Vec<u8>>,
-    ) -> Result<(Self, usize), String> {
+        observer: Option<&dyn ScanObserver>,
+        packets: Option<sync::SyncSender<Vec<u8>>>,
+    ) -> Result<Self, String> {
         let config = WebSocketConfig::default()
             .max_message_size(Some(MAX_MESSAGE_BYTES))
             .max_frame_size(Some(MAX_MESSAGE_BYTES));
-        let (socket, _) = connect_async_with_config(request, Some(config), true)
-            .await
-            .map_err(|error| match error {
-                SocketError::Http(response) => {
-                    format!(
+        let mut reported = false;
+        let socket = loop {
+            match connect_async_with_config(request.clone(), Some(config), true).await {
+                Ok((socket, _)) => break socket,
+                Err(SocketError::Http(response)) => {
+                    return Err(format!(
                         "the emulator WebSocket returned {}",
                         response.status().as_u16()
-                    )
+                    ))
                 }
-                _ => "could not open the emulator WebSocket".into(),
-            })?;
-        let mut connection = Self {
+                Err(SocketError::Io(_)) if observer.is_some() => {
+                    if !reported {
+                        observer.unwrap().unavailable();
+                        reported = true;
+                    }
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                Err(_) => return Err("could not open the emulator WebSocket".into()),
+            }
+        };
+        Ok(Self {
             socket,
             id: String::new(),
             request_id: 0,
             packets,
-        };
+        })
+    }
+
+    async fn open(
+        request: Request<()>,
+        packets: sync::SyncSender<Vec<u8>>,
+    ) -> Result<(Self, usize), String> {
+        let mut connection = Self::dial(request, None, Some(packets)).await?;
         let response = connection
             .request(json!({ "type": "connect", "deviceId": DEVICE }))
             .await?
@@ -219,10 +276,21 @@ impl Connection {
                 Some("response") if response["command"] == request["type"] => {
                     return Ok(Some(response));
                 }
-                Some("error") if response["code"] == "stale_connection" => {
-                    return Err("the emulator GATT connection closed".into());
+                Some("error") if response["message"].is_string() => {
+                    return match response["code"].as_str() {
+                        Some("stale_connection") => {
+                            Err("the emulator GATT connection closed".into())
+                        }
+                        Some(
+                            "bad_message"
+                            | "device_unavailable"
+                            | "unknown_characteristic"
+                            | "mtu_exceeded"
+                            | "internal",
+                        ) => Ok(None),
+                        _ => Err("the emulator returned an invalid GATT response".into()),
+                    };
                 }
-                Some("error") => return Ok(None),
                 _ => return Err("the emulator returned an invalid GATT response".into()),
             }
         }
@@ -254,6 +322,8 @@ impl Connection {
                         .filter(|data| !data.is_empty())
                         .ok_or("the emulator returned an invalid GATT notification")?;
                     self.packets
+                        .as_ref()
+                        .ok_or("unexpected notification during scan")?
                         .try_send(packet)
                         .map_err(|_| "the emulator notification queue is full")?;
                 }

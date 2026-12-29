@@ -102,7 +102,12 @@ fn accepts_a_continuation_and_preserves_it_when_the_device_file_shrinks_or_chang
     let grown = synthetic_ogg(2);
     let initial = &grown[..grown.len() - (27 + 50 * 31)];
     assert!(finish(&library, FIRST, initial).audio_error.is_none());
+    let playback = library.playback_path(FIRST).unwrap().unwrap();
+    assert_ne!(fs::read(&playback).unwrap(), grown);
     let complete = finish(&library, FIRST, &grown);
+    assert_eq!(library.playback_path(FIRST).unwrap().unwrap(), playback);
+    assert_eq!(fs::read(playback).unwrap(), grown);
+    assert!(!folder.path().join(".library-stage.ogg").exists());
     assert_eq!(complete.recording.seconds, Some(2.0));
     let size = grown.len() as u32;
     assert!(matches!(
@@ -522,4 +527,156 @@ fn only_absent_or_shorter_stored_recordings_need_downloading() {
     };
     assert_eq!(missing(&sessions), [sessions[0], sessions[2]]);
     assert!(missing(&[]).is_empty());
+}
+
+#[test]
+fn renames_publish_in_change_order_across_open_handles() {
+    let folder = tempdir().unwrap();
+    let first = RecordingLibrary::open(folder.path()).unwrap();
+    let second = RecordingLibrary::open(folder.path()).unwrap();
+    let audio = synthetic_ogg(1);
+    finish(&first, FIRST, &audio);
+    for (writer, reader, title) in [
+        (&first, &second, "one"),
+        (&second, &first, "two"),
+        (&first, &second, "three"),
+    ] {
+        assert_eq!(
+            writer.rename(FIRST, title, &[]).unwrap().result,
+            FileDisposition::Done
+        );
+        assert_eq!(
+            reader.get(FIRST).unwrap().unwrap().title.as_deref(),
+            Some(title)
+        );
+    }
+    let reopened = RecordingLibrary::open(folder.path()).unwrap();
+    assert_eq!(
+        reopened.get(FIRST).unwrap().unwrap().title.as_deref(),
+        Some("three")
+    );
+    let path = reopened.playback_path(FIRST).unwrap().unwrap();
+    assert_eq!(
+        path.file_name().unwrap(),
+        audio_name(FIRST, Some("three")).as_str()
+    );
+    assert_eq!(fs::read(path).unwrap(), audio);
+}
+
+fn check_case_only_rename(root: &Path) {
+    let library = RecordingLibrary::open(root).unwrap();
+    let audio = synthetic_ogg(1);
+    finish(&library, FIRST, &audio);
+    for title in ["meeting", "Meeting"] {
+        assert_eq!(
+            library.rename(FIRST, title, &[]).unwrap().result,
+            FileDisposition::Done
+        );
+    }
+    let reopened = RecordingLibrary::open(root).unwrap();
+    let path = reopened.playback_path(FIRST).unwrap().unwrap();
+    let names: Vec<_> = fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(
+        names,
+        [std::ffi::OsString::from(audio_name(FIRST, Some("Meeting")))]
+    );
+    assert_eq!(fs::read(path).unwrap(), audio);
+}
+
+#[test]
+fn case_only_rename_preserves_bytes_and_directory_spelling() {
+    let folder = tempdir().unwrap();
+    check_case_only_rename(folder.path());
+}
+
+#[cfg(target_os = "macos")]
+mod disk_images {
+    use super::*;
+    use std::io::{ErrorKind, Write};
+    use std::process::Command;
+
+    fn with_volume(format: &str, run: impl FnOnce(&Path)) {
+        let folder = tempdir().unwrap();
+        let image = folder.path().join("library.dmg");
+        let mount = folder.path().join("volume");
+        assert!(Command::new("hdiutil")
+            .args(["create", "-quiet", "-size", "16m", "-fs", format])
+            .arg(&image)
+            .status()
+            .unwrap()
+            .success());
+        assert!(Command::new("hdiutil")
+            .args(["attach", "-quiet", "-nobrowse", "-mountpoint"])
+            .arg(&mount)
+            .arg(image)
+            .status()
+            .unwrap()
+            .success());
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&mount)));
+        assert!(Command::new("hdiutil")
+            .args(["detach", "-quiet"])
+            .arg(mount)
+            .status()
+            .unwrap()
+            .success());
+        if let Err(error) = result {
+            std::panic::resume_unwind(error);
+        }
+    }
+
+    #[test]
+    #[ignore = "mounts temporary macOS disk images"]
+    fn case_only_rename_on_both_volume_types() {
+        for (format, ignores_case) in [("Case-sensitive HFS+", false), ("HFS+", true)] {
+            with_volume(format, |root| {
+                fs::create_dir(root.join("library")).unwrap();
+                assert_eq!(root.join("Library").exists(), ignores_case);
+                check_case_only_rename(&root.join("library"));
+            });
+        }
+    }
+
+    #[test]
+    #[ignore = "mounts a temporary macOS disk image"]
+    fn full_volume_preserves_previous_recording_until_retry() {
+        with_volume("HFS+", |root| {
+            let library = RecordingLibrary::open(root).unwrap();
+            let grown = synthetic_ogg(200);
+            let initial = &grown[..grown.len() - (27 + 50 * 31)];
+            let previous = finish(&library, FIRST, initial).recording;
+            let path = library.playback_path(FIRST).unwrap().unwrap();
+            let audio = fs::read(&path).unwrap();
+            let size = grown.len() as u32;
+            library.append_chunk(FIRST, size, 0, &grown).unwrap();
+
+            // Bound the filler even if the image was mounted incorrectly.
+            let filler = root.join("filler");
+            let mut file = fs::File::create(&filler).unwrap();
+            let block = [0u8; 65536];
+            let error = (0..=256)
+                .try_for_each(|_| file.write_all(&block))
+                .unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::StorageFull);
+            assert!(matches!(library.finish(FIRST, size, &[]),
+                Err(LibraryError::Io(error)) if error.kind() == ErrorKind::StorageFull));
+            assert_eq!(fs::read(&path).unwrap(), audio);
+            assert_eq!(
+                fs::read(library.original_path(FIRST).unwrap()).unwrap(),
+                initial
+            );
+            // Truncate before unlinking so HFS+ releases the blocks even if
+            // another process still has the temporary file open.
+            file.set_len(0).unwrap();
+            file.sync_all().unwrap();
+            drop(file);
+            fs::remove_file(filler).unwrap();
+            let reopened = RecordingLibrary::open(root).unwrap();
+            assert_eq!(reopened.get(FIRST).unwrap(), Some(previous));
+            assert_eq!(reopened.finish(FIRST, size, &[]).unwrap().audio_error, None);
+            assert_eq!(fs::read(path).unwrap(), grown);
+        });
+    }
 }

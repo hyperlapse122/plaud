@@ -135,6 +135,17 @@ impl Account {
             .register_device(serial, name, model, version_code)
     }
 
+    /// Call only after the owner approves registration of an unbound Note Pro.
+    pub fn register_note_pro_if_needed(
+        &self,
+        serial: &str,
+        version_code: u32,
+    ) -> Result<(), Error> {
+        self.session
+            .client(&send_http)?
+            .register_note_pro_if_needed(serial, version_code)
+    }
+
     /// Returns the version label and numeric version code. No firmware is downloaded.
     pub fn firmware_version(&self, model: &str, current: &str) -> Result<(String, u32), Error> {
         self.session
@@ -245,6 +256,14 @@ impl Client<'_> {
             )?
             .data("device registration")?;
         Ok(data.is_bind)
+    }
+
+    fn register_note_pro_if_needed(&self, serial: &str, version_code: u32) -> Result<(), Error> {
+        let model = serial.get(..3).ok_or(Error::InvalidModel)?;
+        if !self.is_registered(serial, model)? {
+            self.register_device(serial, "Plaud Note Pro", model, version_code)?;
+        }
+        Ok(())
     }
 
     fn register_device(

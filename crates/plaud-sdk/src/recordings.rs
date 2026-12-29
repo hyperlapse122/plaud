@@ -37,6 +37,30 @@ impl Client {
         Ok(d.session.list_recordings()?)
     }
 
+    fn sources(&mut self) -> Result<Vec<SourceRecording>> {
+        Ok(self
+            .remote()?
+            .into_iter()
+            .map(|r| SourceRecording {
+                session_id: r.session_id,
+                size: r.size,
+            })
+            .collect())
+    }
+
+    fn delete_and_verify(&mut self, id: u32) -> Result<()> {
+        let session = &mut self.connected()?.session;
+        session.delete_recording(id)?;
+        if session
+            .list_recordings()?
+            .iter()
+            .any(|r| r.session_id == id)
+        {
+            return Err(invalid("The recorder still lists the recording."));
+        }
+        Ok(())
+    }
+
     fn find(&mut self, id: u32) -> Result<RecordingEntry> {
         self.remote()?
             .into_iter()
@@ -139,34 +163,6 @@ impl PlaudClient {
             return Err(PlaudError::Library { reason });
         }
         Ok(())
-    }
-
-    fn delete(&self, id: u32, confirmed_size: Option<u32>) -> Result<()> {
-        let mut c = self.lock();
-        let entry = c.find(id)?;
-        if confirmed_size.is_some_and(|size| size != entry.size) {
-            return Err(invalid(
-                "The recording changed. Review the new size before deleting it.",
-            ));
-        }
-        let lib = c.library(&self.directory)?;
-        lib.check_delete(
-            &[SourceRecording {
-                session_id: id,
-                size: entry.size,
-            }],
-            &[id],
-            c.private_key()?,
-            confirmed_size.is_some(),
-        )?;
-        c.connected()?.session.delete_recording(id)?;
-        match c.connected()?.session.list_recordings() {
-            Ok(items) if items.iter().any(|r| r.session_id == id) => {
-                Err(invalid("The recorder still lists the recording."))
-            }
-            Ok(_) | Err(wire::Error::RecordingActive) => Ok(()),
-            Err(error) => Err(error.into()),
-        }
     }
 }
 
@@ -306,25 +302,72 @@ impl PlaudClient {
     pub fn deletable(&self) -> Result<Vec<u32>> {
         let mut c = self.lock();
         let lib = c.library(&self.directory)?;
-        let entries: Vec<_> = c
-            .remote()?
-            .into_iter()
-            .map(|r| SourceRecording {
-                session_id: r.session_id,
-                size: r.size,
-            })
-            .collect();
+        let entries = c.sources()?;
         let plan = lib.plan_cleanup(&entries, library::CleanupRule::default(), c.private_key()?)?;
         Ok(plan.delete.into_iter().map(|e| e.session_id).collect())
     }
 
+    /// Checks every local copy before deleting anything. Returns confirmed IDs in request order.
+    pub fn delete_verified_recordings(&self, session_ids: Vec<u32>) -> Result<Vec<u32>> {
+        let mut seen = std::collections::BTreeSet::new();
+        if session_ids.iter().any(|id| !seen.insert(*id)) {
+            return Err(invalid("Select each recording only once."));
+        }
+        let mut c = self.lock();
+        let entries = c.sources()?;
+        let lib = c.library(&self.directory)?;
+        lib.check_delete(&entries, &session_ids, c.private_key()?, false)?;
+
+        let mut deleted = Vec::new();
+        for id in session_ids {
+            let result = (|| {
+                if !deleted.is_empty() {
+                    let entry = c.find(id)?;
+                    if !lib.has_verified_copy(id, entry.size, c.private_key()?)? {
+                        return Err(invalid("The local copy no longer matches the recording."));
+                    }
+                }
+                c.delete_and_verify(id)
+            })();
+            if let Err(error) = result {
+                if deleted.is_empty() {
+                    return Err(error);
+                }
+                return Err(PlaudError::PartialDeletion {
+                    deleted,
+                    failed: id,
+                    reason: error.to_string(),
+                });
+            }
+            deleted.push(id);
+        }
+        Ok(deleted)
+    }
+
     pub fn delete_from_device(&self, session_id: u32) -> Result<()> {
-        self.delete(session_id, None)
+        self.delete_verified_recordings(vec![session_id])
+            .map(|_| ())
     }
 
     /// Only after explicit confirmation of the loss of this particular recording.
     pub fn delete_without_copy(&self, session_id: u32, expected_size: u32) -> Result<()> {
-        self.delete(session_id, Some(expected_size))
+        let mut c = self.lock();
+        let entry = c.find(session_id)?;
+        if entry.size != expected_size {
+            return Err(invalid(
+                "The recording changed. Review the new size before deleting it.",
+            ));
+        }
+        c.library(&self.directory)?.check_delete(
+            &[SourceRecording {
+                session_id,
+                size: entry.size,
+            }],
+            &[session_id],
+            c.private_key()?,
+            true,
+        )?;
+        c.delete_and_verify(session_id)
     }
 
     /// Calls the listener on the calling thread, outside the client lock.

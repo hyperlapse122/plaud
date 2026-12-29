@@ -37,6 +37,16 @@ fn remote_recording_pauses_resumes_downloads_and_decodes() {
     let host = Emulator::new(r#"{"now":1700000000000,"recordingSeconds":[]}"#.into()).unwrap();
     assert_eq!(connect(&client, &host).phase, "idle");
     let running = client.start_recording().unwrap();
+    assert_eq!(running.phase, "recording");
+    for result in [
+        client.start_recording(),
+        client.set_device_name("Desk".into()),
+    ] {
+        assert!(
+            matches!(result, Err(plaud_sdk::PlaudError::Device { reason })
+            if reason == plaud_protocol::Error::RecordingActive.to_string())
+        );
+    }
     assert!(client.recordings().unwrap().is_empty());
     command(&host, "advance_time", r#"{"milliseconds":4000}"#);
     assert_eq!(client.pause_recording().unwrap().phase, "paused");

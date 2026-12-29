@@ -9,7 +9,7 @@ use std::time::Duration;
 use reqwest::{header::HeaderValue, Url};
 use serde_json::{json, Value};
 
-pub use bridge::Bridge;
+pub use bridge::{Bridge, ScanObserver};
 
 use local::LocalLink;
 use remote::RemoteLink;

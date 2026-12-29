@@ -8,6 +8,11 @@ use serde_json::{json, Value};
 
 use crate::{authorization, endpoint, json_result, parse, TestingError, REQUEST_TIMEOUT};
 
+#[uniffi::export(callback_interface)]
+pub trait ScanObserver: Send + Sync {
+    fn unavailable(&self);
+}
+
 #[derive(uniffi::Object)]
 pub struct Bridge {
     origin: Url,
@@ -46,6 +51,25 @@ impl Bridge {
             authorization,
             client,
         })
+    }
+
+    /// Returns the first Note Pro manufacturer data, including its company ID.
+    /// Reports an unreachable host once and retries until the scan deadline.
+    pub fn scan(
+        &self,
+        timeout_ms: u32,
+        observer: Box<dyn ScanObserver>,
+    ) -> Result<Vec<u8>, TestingError> {
+        let mut url = self.url("/gatt");
+        url.set_scheme("ws")
+            .expect("http and ws are special schemes");
+        crate::remote::scan(
+            &url,
+            self.authorization.clone(),
+            timeout_ms,
+            observer.as_ref(),
+        )
+        .map_err(TestingError::from)
     }
 
     pub fn command(&self, method: String, params: String) -> String {

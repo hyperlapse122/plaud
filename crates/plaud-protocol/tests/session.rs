@@ -294,6 +294,25 @@ fn an_unanswered_command_and_failed_write_allow_a_later_request() {
 }
 
 #[test]
+fn close_disconnects_once_without_waiting_for_a_live_transfer_to_finish() {
+    let link = Link::default();
+    let mut session = open(&link);
+    session.start_transfer(9, 0, 0).unwrap();
+    assert_eq!(
+        session.next_recording_chunk().unwrap().unwrap().session_id,
+        9
+    );
+    // The live transfer has no end marker. Closing must not wait for one.
+    session.close();
+    assert!(matches!(
+        session.next_recording_chunk(),
+        Err(Error::Disconnected(_))
+    ));
+    drop(session);
+    assert_eq!(link.0.lock().unwrap().disconnects, 1);
+}
+
+#[test]
 fn a_dropped_link_ends_the_pending_request_and_closes_once() {
     let link = Link::default();
     let mut session = open(&link);

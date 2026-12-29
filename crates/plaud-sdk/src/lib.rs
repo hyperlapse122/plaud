@@ -45,6 +45,12 @@ pub enum PlaudError {
     Account { reason: String },
     #[error("{reason}")]
     Library { reason: String },
+    #[error("Deleted recordings {deleted:?}. Could not confirm deletion of {failed}. {reason}")]
+    PartialDeletion {
+        deleted: Vec<u32>,
+        failed: u32,
+        reason: String,
+    },
 }
 
 type Result<T> = std::result::Result<T, PlaudError>;
@@ -362,10 +368,7 @@ impl PlaudClient {
             None => account.sign_serial(&ad.serial)?,
         };
         if ad.bound == Some(false) {
-            let model = &ad.serial[..3];
-            if !account.is_registered(&ad.serial, model)? {
-                account.register_device(&ad.serial, "Plaud Note Pro", model, ad.version_code)?;
-            }
+            account.register_note_pro_if_needed(&ad.serial, ad.version_code)?;
         }
         let credentials = Credentials {
             account_id: account.account_id.clone(),

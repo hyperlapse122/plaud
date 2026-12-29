@@ -216,10 +216,7 @@ fn changed_settings_are_read_back_from_the_recorder() {
     assert_eq!(state.name, "책상 녹음기");
 }
 
-#[test]
-fn sign_out_removes_restored_owner_from_the_public_sdk() {
-    let folder = tempfile::tempdir().unwrap();
-    let client = PlaudClient::new(folder.path().display().to_string());
+fn synthetic_owner() -> serde_json::Value {
     use aws_lc_rs::{
         encoding::{AsDer, Pkcs8V1Der, PublicKeyX509Der},
         rsa::{KeyPair, KeySize},
@@ -228,7 +225,7 @@ fn sign_out_removes_restored_owner_from_the_public_sdk() {
     let key = KeyPair::generate(KeySize::Rsa2048).unwrap();
     let private: Pkcs8V1Der = key.as_der().unwrap();
     let public: PublicKeyX509Der = key.public_key().as_der().unwrap();
-    let saved = serde_json::json!({
+    serde_json::json!({
         "account": {
             "account_id": "synthetic-owner",
             "public_key_der": public.as_ref(),
@@ -236,7 +233,93 @@ fn sign_out_removes_restored_owner_from_the_public_sdk() {
             "session": {"api_origin":"https://api.plaud.ai","access_token":"synthetic-token","response_key":format!("{}=", "A".repeat(43))}
         },
         "device": {"serial":"8810000000000001","signature":[5,6]}
-    });
+    })
+}
+
+#[test]
+fn discovery_accepts_only_the_supported_protocol() {
+    let mut ad = plaud_protocol::NoteProAdvertisement {
+        serial: "8810000000000001".into(),
+        project_code: 881,
+        version_code: 67585,
+        protocol_version: 20,
+        bound: Some(true),
+    };
+    for version in [19, 20, 21] {
+        ad.protocol_version = version;
+        let bytes = plaud_protocol::encode_note_pro_advertisement(&ad).unwrap();
+        let nearby = plaud_sdk::note_pro(bytes.to_vec());
+        assert_eq!(nearby.is_some(), version == 20);
+    }
+}
+
+#[test]
+fn stored_owner_uses_cached_signature_and_downloads_every_device_file() {
+    let (folder, client, link) =
+        setup(r#"{"accountId":"synthetic-owner","recordingSeconds":[3,8]}"#);
+    let saved = synthetic_owner();
+    client
+        .restore_secrets(serde_json::to_vec(&saved).unwrap())
+        .unwrap();
+    let mut ad = plaud_protocol::NoteProAdvertisement {
+        serial: client.saved_serial().unwrap(),
+        project_code: 881,
+        version_code: 67585,
+        protocol_version: 20,
+        bound: Some(false),
+    };
+    let connect_owner = |link: Arc<TestLink>, ad: &plaud_protocol::NoteProAdvertisement| {
+        client.connect(
+            Box::new(Adapter {
+                link,
+                action: DuringTransfer::None,
+                fired: AtomicBool::new(false),
+            }),
+            plaud_protocol::encode_note_pro_advertisement(ad)
+                .unwrap()
+                .to_vec(),
+            false,
+        )
+    };
+    let unbound = Arc::new(TestLink::local(r#"{"bound":false}"#.into()).unwrap());
+    assert!(matches!(
+        connect_owner(unbound, &ad),
+        Err(PlaudError::RegistrationRequired)
+    ));
+    ad.bound = Some(true);
+    let status = connect_owner(link, &ad).unwrap();
+    assert_eq!(status.name, "Plaud Note Pro");
+    assert_eq!(
+        (status.firmware, status.battery, status.charging),
+        (67585, Some(82), false)
+    );
+    let before = client.recordings().unwrap();
+    assert_eq!(before.len(), 2);
+    assert!(before.iter().all(|file| file.on_device && !file.downloaded));
+    client.auto_sync().unwrap();
+    let after = client.recordings().unwrap();
+    assert_eq!(after.len(), before.len());
+    for entry in after {
+        assert!(before
+            .iter()
+            .any(|remote| remote.session_id == entry.session_id));
+        assert!(entry.downloaded && entry.on_device);
+        let path = std::path::PathBuf::from(entry.playback_path.unwrap());
+        assert!(path
+            .canonicalize()
+            .unwrap()
+            .starts_with(folder.path().canonicalize().unwrap()));
+        let duration = plaud_library::ogg_duration_seconds(&std::fs::read(path).unwrap()).unwrap();
+        assert!(duration == 3.0 || duration == 8.0);
+    }
+    client.disconnect();
+}
+
+#[test]
+fn sign_out_removes_restored_owner_from_the_public_sdk() {
+    let folder = tempfile::tempdir().unwrap();
+    let client = PlaudClient::new(folder.path().display().to_string());
+    let saved = synthetic_owner();
     client
         .restore_secrets(serde_json::to_vec(&saved).unwrap())
         .unwrap();
