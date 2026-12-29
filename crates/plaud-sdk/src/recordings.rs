@@ -45,6 +45,20 @@ impl Client {
     }
 }
 
+fn library_edit(edit: library::FileResult) -> Result<()> {
+    use library::FileDisposition::*;
+    // Unplayable still commits the metadata edit and preserves the original.
+    let fallback = match edit.result {
+        Done | Unchanged | Unplayable => return Ok(()),
+        Conflict => "Another file already uses this name.",
+        Missing => "The local recording file is missing.",
+        Failed => "The local recording could not be updated.",
+    };
+    Err(PlaudError::Library {
+        reason: edit.error.unwrap_or_else(|| fallback.into()),
+    })
+}
+
 impl PlaudClient {
     fn check_cancelled(&self, generation: u64) -> Result<()> {
         if self.generation.load(Ordering::SeqCst) == generation {
@@ -268,10 +282,7 @@ impl PlaudClient {
         let result = c
             .library(&self.directory)?
             .rename(session_id, &title, c.private_key()?)?;
-        if let Some(reason) = result.error {
-            return Err(PlaudError::Library { reason });
-        }
-        Ok(())
+        library_edit(result)
     }
 
     pub fn trash(&self, session_id: u32) -> Result<()> {
@@ -284,10 +295,7 @@ impl PlaudClient {
         let result = c
             .library(&self.directory)?
             .restore(session_id, c.private_key()?)?;
-        if let Some(reason) = result.error {
-            return Err(PlaudError::Library { reason });
-        }
-        Ok(())
+        library_edit(result)
     }
 
     pub fn empty_trash(&self) -> Result<()> {

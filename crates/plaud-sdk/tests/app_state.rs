@@ -267,3 +267,75 @@ fn sign_out_removes_restored_owner_from_the_public_sdk() {
     assert!(matches!(client.recordings(), Err(PlaudError::SignedOut)));
     assert_eq!(std::fs::read(path).unwrap(), audio);
 }
+
+#[test]
+fn sync_preserves_playable_audio_when_another_recording_reuses_the_id() {
+    let (_folder, client, initial) = setup(r#"{"now":1700000000000,"recordingSeconds":[1]}"#);
+    connect(&client, &initial, DuringTransfer::None);
+    client.auto_sync().unwrap();
+    let original = client.recordings().unwrap().pop().unwrap();
+    let path = original.playback_path.unwrap();
+    let audio = std::fs::read(&path).unwrap();
+    client.disconnect();
+    let other = Arc::new(
+        TestLink::local(r#"{"now":1700000000000,"recordingSeconds":[2]}"#.into()).unwrap(),
+    );
+    connect(&client, &other, DuringTransfer::None);
+    let remote = client.recordings().unwrap().pop().unwrap();
+    assert_eq!(remote.session_id, original.session_id);
+    assert!(remote.size > original.size && !remote.downloaded);
+    assert!(
+        matches!(client.auto_sync(), Err(PlaudError::Library { reason }) if reason == plaud_library::LibraryError::RecordingChanged.to_string())
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), audio);
+    assert!(client.deletable().unwrap().is_empty());
+    client.disconnect();
+    let saved = client.recordings().unwrap().pop().unwrap();
+    assert_eq!(
+        (saved.session_id, saved.size),
+        (original.session_id, original.size)
+    );
+    assert!(saved.downloaded && !saved.on_device);
+}
+
+#[test]
+fn renamed_and_purged_copies_survive_reopening_and_sync() {
+    let (folder, client, link) = setup(r#"{"now":1700000000000,"recordingSeconds":[3,6]}"#);
+    connect(&client, &link, DuringTransfer::None);
+    client.auto_sync().unwrap();
+    let entries = client.recordings().unwrap();
+    let (older, newer) = (entries[1].session_id, entries[0].session_id);
+    client.rename(older, "팀 회의 / 3월".into()).unwrap();
+    let path = client.recordings().unwrap()[1]
+        .playback_path
+        .clone()
+        .unwrap();
+    assert!(path.ends_with(" 팀 회의 3월.ogg"));
+    let audio = std::fs::read(&path).unwrap();
+    client.trash(older).unwrap();
+    assert!(!std::path::Path::new(&path).exists());
+    client.restore(older).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), audio);
+    client.trash(newer).unwrap();
+    client.empty_trash().unwrap();
+    let directory = folder.path().join("simulation");
+    for name in [
+        format!("originals/{newer}.bin"),
+        format!("trash/{newer}.bin"),
+        format!("trash/{newer}.ogg"),
+    ] {
+        assert!(!directory.join(name).exists());
+    }
+    assert!(!std::path::Path::new(entries[0].playback_path.as_ref().unwrap()).exists());
+    client.auto_sync().unwrap();
+    let library = plaud_library::RecordingLibrary::open(directory).unwrap();
+    let restored = library.get(older).unwrap().unwrap();
+    assert_eq!(restored.title.as_deref(), Some("팀 회의 3월"));
+    assert_eq!(restored.state, plaud_library::RecordingState::Stored);
+    assert_eq!(
+        library.get(newer).unwrap().unwrap().state,
+        plaud_library::RecordingState::Purged
+    );
+    assert_eq!(client.recordings().unwrap().len(), 2);
+    assert_eq!(client.deletable().unwrap(), [older]);
+}

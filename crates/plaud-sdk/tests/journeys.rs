@@ -237,22 +237,76 @@ fn unreadable_original_can_be_renamed_trashed_and_restored_without_losing_other_
         Err(PlaudError::Library { .. })
     ));
     assert_eq!(client.deletable().unwrap(), [entries[0].session_id]);
-    assert!(matches!(
-        client.rename(id, "Archive".into()),
-        Err(PlaudError::Library { .. })
-    ));
+    client.rename(id, "Archive".into()).unwrap();
     client.trash(id).unwrap();
     assert_eq!(
         lib.get(id).unwrap().unwrap().state,
         plaud_library::RecordingState::Trashed
     );
-    assert!(matches!(
-        client.restore(id),
-        Err(PlaudError::Library { .. })
-    ));
+    client.restore(id).unwrap();
     let restored = lib.get(id).unwrap().unwrap();
     assert_eq!(restored.title.as_deref(), Some("Archive"));
     assert_eq!(restored.state, plaud_library::RecordingState::Stored);
     assert!(restored.audio.is_none());
     assert_eq!(restored.sha256, plaud_library::sha256(&bytes));
+}
+
+#[test]
+fn library_edits_preserve_an_encrypted_original_with_a_different_test_identity() {
+    let (folder, client, _link) = local();
+    let id = client.recordings().unwrap()[0].session_id;
+    client.download(id).unwrap();
+    let library = plaud_library::RecordingLibrary::open(folder.path().join("simulation")).unwrap();
+    let original = library.original_path(id).unwrap();
+    let bytes = fs::read(&original).unwrap();
+    assert!(plaud_library::is_encrypted_audio(&bytes));
+    fs::remove_file(library.playback_path(id).unwrap().unwrap()).unwrap();
+    client.disconnect();
+
+    // A fresh simulation creates an independent key pair. No key leaves either client.
+    let second = PlaudClient::new(folder.path().display().to_string());
+    second
+        .connect_test(Box::new(Adapter {
+            transport: Arc::new(TestLink::local(r#"{"recordingSeconds":[]}"#.into()).unwrap()),
+            cancel_after_first: None,
+        }))
+        .unwrap();
+    second.rename(id, "Meeting".into()).unwrap();
+    second.trash(id).unwrap();
+    second.restore(id).unwrap();
+    let item = second.recordings().unwrap().pop().unwrap();
+    assert_eq!(item.title, "Meeting");
+    assert!(item.downloaded && !item.trashed && item.playback_path.is_none());
+    assert_eq!(fs::read(original).unwrap(), bytes);
+}
+
+#[test]
+fn library_edits_report_conflicts_and_leave_the_existing_files_untouched() {
+    let (folder, client, _link) = local();
+    let id = client.recordings().unwrap()[0].session_id;
+    client.download(id).unwrap();
+    let library = plaud_library::RecordingLibrary::open(folder.path().join("simulation")).unwrap();
+    let original = library.playback_path(id).unwrap().unwrap();
+    let before = fs::read(&original).unwrap();
+    let occupied = original.with_file_name(plaud_library::audio_name(id, Some("Meeting")));
+    fs::write(&occupied, b"unrelated").unwrap();
+    assert!(matches!(
+        client.rename(id, "Meeting".into()),
+        Err(PlaudError::Library { .. })
+    ));
+    assert_eq!(fs::read(&occupied).unwrap(), b"unrelated");
+    assert_eq!(fs::read(&original).unwrap(), before);
+    assert_eq!(library.get(id).unwrap().unwrap().title, None);
+
+    client.trash(id).unwrap();
+    fs::write(&original, b"occupied").unwrap();
+    assert!(matches!(
+        client.restore(id),
+        Err(PlaudError::Library { .. })
+    ));
+    assert_eq!(fs::read(&original).unwrap(), b"occupied");
+    assert!(client.recordings().unwrap()[0].trashed);
+    fs::remove_file(&original).unwrap();
+    client.restore(id).unwrap();
+    assert_eq!(fs::read(original).unwrap(), before);
 }

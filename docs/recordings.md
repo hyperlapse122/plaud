@@ -34,3 +34,5 @@ When building a playback copy, the library checks every page before extracting t
 ## Local copies
 
 The SDK exposes download progress, cancellation, and the number of partial bytes retained for a recording. A resumed transfer starts at the retained offset. Use the returned playback path for the verified local copy. Local trash and recorder deletion are separate operations. See the [migration ledger](migration/coverage.md) for legacy file behavior and test gaps.
+
+A rename or restore can succeed without a playable file. The title and original remain available even when the current identity cannot open the audio. Check `playbackPath` before offering playback. Conflicts, missing files and failed writes surface as library errors. Automatic sync skips trashed and purged copies. If an unrelated, larger file has the same session ID as a playable local recording, sync preserves the old bytes and excludes the new device copy from verified cleanup.

@@ -496,3 +496,30 @@ fn failed_staging_of_a_grown_recording_keeps_the_previous_audio_and_index() {
     assert_eq!(saved.recording.seconds, Some(2.0));
     assert_eq!(fs::read(path).unwrap(), grown);
 }
+
+#[test]
+fn only_absent_or_shorter_stored_recordings_need_downloading() {
+    let folder = tempdir().unwrap();
+    let library = RecordingLibrary::open(folder.path()).unwrap();
+    let full = synthetic_ogg(2);
+    let shorter = synthetic_ogg(1);
+    let size = full.len() as u32;
+    assert!(shorter.len() < full.len());
+    let sessions = [FIRST, SECOND, SECOND + 1, SECOND + 2, SECOND + 3];
+    finish(&library, sessions[1], &full);
+    for &id in &sessions[2..] {
+        finish(&library, id, &shorter);
+    }
+    library.trash(sessions[3]).unwrap();
+    library.trash(sessions[4]).unwrap();
+    library.purge(sessions[4]).unwrap();
+    let missing = |remote: &[u32]| {
+        remote
+            .iter()
+            .copied()
+            .filter(|&id| library.needs_download(id, size, &[]).unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(missing(&sessions), [sessions[0], sessions[2]]);
+    assert!(missing(&[]).is_empty());
+}
