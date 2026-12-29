@@ -45,7 +45,7 @@ xcrun swift test --package-path "$scratch/apple/HostTesting"
 | Environment | Result | Observed evidence |
 | --- | --- | --- |
 | Original checkout | Passed on the pinned revision | 236 package and example cases, 17 repository tooling cases and two verification cases. [Initial failures and setup](verification-results.md). |
-| Rust | Passed in a clean source export | Formatting, Clippy with warnings denied, normal workspace tests and dependency isolation. Protocol tests include advertisement and command bytes, session state, timeouts, encrypted audio fixtures, Ogg CRC, continuation, cancellation and recovery. |
+| Rust | Passed in a fresh single-branch clone | Formatting, Clippy with warnings denied, 121 ordinary tests and dependency isolation. Two opt-in tests ran separately. Protocol tests include advertisement and command bytes, session state, timeouts, encrypted audio fixtures, Ogg CRC, continuation, cancellation and recovery. |
 | Rust model and host | Passed | CLI, HTTP, SSE, WebSocket, authenticated controls and model state. The explicit SIGTERM test observed a closed active session. The archived browser client also completed the handshake, recorded, paused, resumed, stopped, decrypted a seven-second recording, received three one-second live batches and observed termination on stop. This one-time compatibility check used the archived client outside the checkout. |
 | Renode 1.17.1 | Passed for a synthetic program | Two isolated starts reached PC 0x106 and changed the GPIO register from 0 to 42 after 1 ms of virtual time. [Runtime test](renode.md). |
 | Manufacturer execution | Blocked before load | No authorized standalone release, reference hash, boot map or verified board. No evidence of Plaud CPU execution, peripherals, GATT, recording or transfer from a manufacturer program. |
@@ -54,6 +54,8 @@ xcrun swift test --package-path "$scratch/apple/HostTesting"
 | Android Emulator | Partial | The Compose app and separate Maven consumer ran on a Pixel 9 emulator. Four ARM64 libraries passed the alignment check. The connected instrumentation suites compiled, but Gradle could not see the isolated emulator serial. They did not run. |
 | iOS Simulator | Partial | Five tests passed with no skips on an iPhone 18 Pro simulator, including a separate authenticated host and the app controller. Visual coverage was partial. |
 | Physical Note Pro | Not tested | [Issue 16](https://github.com/hyperlapse122/plaud/issues/16) covers hardware BLE validation. No owner login, registration, update, deletion or physical recording was performed. |
+
+The clean clone also passed 16 Python tests and a public-content check of 735 Git history items at `d4e2c1a`. A local package check examined 458 entries in seven archives, plus Maven metadata, with no findings. These checks apply to the generated debug artifacts.
 
 Clean source builds used Rust 1.99.1, UniFFI 0.33.0, the four Android ABIs, arm64 iOS device, arm64 and x86_64 iOS simulator, and arm64 macOS libraries. The native Rust libraries used the debug profile. Intel macOS, distribution signing, optimized release packages and remote publication were not exercised. The standalone Android debug consumer initially exhausted Gradle's default 512 MiB buffer budget with four ABIs. Giving that project the same 3 GiB heap as the main app allowed the full build to finish.
 

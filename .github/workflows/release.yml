@@ -18,7 +18,10 @@ jobs:
           java-version: 21
       - uses: android-actions/setup-android@v4
       - run: brew install xcodegen
-      - run: sdkmanager 'ndk;29.0.14206865' 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Install the Android toolchain
+        run: |
+          sdkmanager 'ndk;29.0.14206865' 'platforms;android-36' 'build-tools;36.0.0'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
       - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
       - run: cargo test --locked --workspace
       - name: Check CLI shutdown with an active SDK session
