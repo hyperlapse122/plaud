@@ -407,10 +407,10 @@ impl PlaudClient {
         let current = *c.connected()?.session.handshake();
         let owner = c.owner()?;
         let saved = owner.device.as_ref().ok_or(PlaudError::Disconnected)?;
-        let (version, code) = owner
+        let available = owner
             .account
-            .firmware_version(&saved.serial[..3], &current.version())?;
-        Ok((code > current.version_code).then_some(version))
+            .firmware_version(&saved.serial[..3], &current.version());
+        newer_firmware(current.version_code, available)
     }
 
     pub fn cancel(&self) {
@@ -419,5 +419,53 @@ impl PlaudClient {
 
     pub fn progress(&self) -> Option<Progress> {
         *self.transfer.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+fn newer_firmware(
+    current: u32,
+    available: std::result::Result<(String, u32), plaud_account::Error>,
+) -> Result<Option<String>> {
+    use plaud_account::Error;
+    let (version, code) = match available {
+        Err(Error::Http { status: 401 } | Error::Refused { status: 401 }) => {
+            return Err(PlaudError::SignedOut)
+        }
+        other => other?,
+    };
+    Ok((code > current).then_some(version))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn firmware_check_reports_only_newer_versions_and_expired_sessions() {
+        use plaud_account::Error;
+        for code in [67328, 67585] {
+            assert_eq!(
+                newer_firmware(67585, Ok((format!("V{code}"), code))).unwrap(),
+                None
+            );
+        }
+        assert_eq!(
+            newer_firmware(67585, Ok(("V67586".into(), 67586)))
+                .unwrap()
+                .as_deref(),
+            Some("V67586")
+        );
+        for expired in [Error::Http { status: 401 }, Error::Refused { status: 401 }] {
+            assert!(matches!(
+                newer_firmware(67585, Err(expired)),
+                Err(PlaudError::SignedOut)
+            ));
+        }
+        for error in [Error::Transport, Error::Http { status: 500 }] {
+            assert!(matches!(
+                newer_firmware(67585, Err(error)),
+                Err(PlaudError::Account { .. })
+            ));
+        }
     }
 }
