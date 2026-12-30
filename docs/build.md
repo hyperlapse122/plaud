@@ -91,14 +91,20 @@ patch. The maintainer therefore chooses the exact version.
    merges the tested head if main has stayed put, then starts main CI and the
    mirror. Enable Actions PR creation in repository settings.
 3. After main CI succeeds, run **Publish SDK** on that commit of `main`.
-   The build needs the repository's public-content check secret. It scans
-   the local packages, then creates and checks the two XCFramework ZIPs.
+   The workflow checks for successful main CI on the exact commit, then
+   runs Rust verification and the Android and Apple release builds in parallel.
+   Both platform builds use macOS arm64 and scan their packages before uploading
+   them as workflow artifacts. The packaging job checks the source and both
+   sets of packages together, then creates and scans the two XCFramework ZIPs.
+   These scans require the repository's public-content check secret.
    The publish job adds the root manifest, checksums and generated Swift
    sources in a child commit reachable through the version tag only.
    It publishes the ZIPs on GitHub Releases and the checked Maven files
    on GitHub Packages. The host JAR contains only the runner's macOS arm64
-   library. The final job builds fresh consumers against the public URLs.
+   library. After publishing, the Rust and Swift tag consumers and the
+   Android registry consumers build in separate jobs.
 4. If publishing or installation fails, choose **Re-run failed jobs** on the
-   same run. This reuses the checked artifact. Never move a published tag
+   same run. Publishing reuses the artifact from the successful packaging job,
+   and consumer retries use the existing release. Never move a published tag
    or replace different bytes under the same version. For a code change
    after publication, prepare a new version.

@@ -3,12 +3,108 @@ on:
   workflow_dispatch:
 concurrency: publish-sdk
 permissions:
-  actions: read
   contents: read
 jobs:
-  package:
+  main-ci:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Require successful main CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --commit "$GITHUB_SHA" --status success --json event \
+            --jq '.[].event' | grep -Ex 'push|workflow_dispatch'
+  rust:
+    needs: main-ci
     runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --workspace
+      - name: Check CLI shutdown with an active SDK session
+        run: |
+          cargo build --locked -p plaud-emulator
+          PLAUD_BINARY="$PWD/target/debug/plaud" cargo test --locked -p plaud-sdk --test cross_bridge cli_sigterm_closes_authenticated_sdk_session -- --ignored
+  android:
+    needs: main-ci
+    runs-on: macos-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: test "$(uname -m)" = arm64
+      - name: Download from the mirror of Maven Central
+        run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v4
+      - name: Install the Android toolchain
+        run: |
+          sdkmanager 'ndk;29.0.14206865' 'platforms;android-36' 'build-tools;36.0.0'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+      - run: python3 tools/bindings.py host
+      - run: python3 tools/bindings.py android
+      - run: bash tools/check-android.sh
+      - name: Check the Maven files before uploading
+        env:
+          PUBLIC_CHECK_VALUES: ${{ secrets.PLAUD_RESPONSE_KEY }}
+        run: |
+          test -n "$PUBLIC_CHECK_VALUES"
+          python3 tools/check-sdk.py --android-packages
+      - uses: actions/upload-artifact@v4
+        id: upload
+        with:
+          name: checked-android-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: android/build/maven/dev/h82/plaud/
+  apple:
+    needs: main-ci
+    runs-on: macos-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: test "$(uname -m)" = arm64
+      - run: brew install xcodegen
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      - run: python3 tools/bindings.py host
+      - run: python3 tools/bindings.py apple
+      - run: bash tools/check-apple.sh
+      - name: Check the Swift package before uploading
+        env:
+          PUBLIC_CHECK_VALUES: ${{ secrets.PLAUD_RESPONSE_KEY }}
+        run: |
+          test -n "$PUBLIC_CHECK_VALUES"
+          python3 tools/check-sdk.py --apple-packages
+      - uses: actions/upload-artifact@v4
+        id: upload
+        with:
+          name: checked-apple-${{ github.run_attempt }}
+          if-no-files-found: error
+          compression-level: 0
+          path: target/dist/PlaudSwiftPackages.zip
+  package:
+    needs: [rust, android, apple]
+    runs-on: ubuntu-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -17,34 +113,18 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - name: Require successful main CI for this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          test "$(uname -m)" = arm64
-          gh run list --workflow ci.yml --branch main --commit "$GITHUB_SHA" --status success --json event \
-            --jq '.[].event' | grep -Ex 'push|workflow_dispatch'
-      - name: Download from the mirror of Maven Central
-        run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
-      - uses: actions/setup-java@v5
+      - uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: 21
-      - uses: android-actions/setup-android@v4
-      - run: brew install xcodegen
-      - name: Install the Android toolchain
-        run: |
-          sdkmanager 'ndk;29.0.14206865' 'platforms;android-36' 'build-tools;36.0.0'
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
-      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
-      - run: cargo test --locked --workspace
-      - name: Check CLI shutdown with an active SDK session
-        run: |
-          cargo build --locked -p plaud-emulator
-          PLAUD_BINARY="$PWD/target/debug/plaud" cargo test --locked -p plaud-sdk --test cross_bridge cli_sigterm_closes_authenticated_sdk_session -- --ignored
-      - run: python3 tools/bindings.py
-      - run: bash tools/check-android.sh
-      - run: bash tools/check-apple.sh
+          artifact-ids: ${{ needs.android.outputs.artifact-id || 'missing' }}
+          merge-multiple: true
+          path: android/build/maven/dev/h82/plaud/
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.apple.outputs.artifact-id || 'missing' }}
+          merge-multiple: true
+          path: target/dist/
+      - name: Restore the generated Apple bindings
+        run: unzip -q target/dist/PlaudSwiftPackages.zip 'apple/Generated/*' 'apple/HostTesting/Generated/*'
       - name: Check source and local package contents
         env:
           PUBLIC_CHECK_VALUES: ${{ secrets.PLAUD_RESPONSE_KEY }}
@@ -57,9 +137,11 @@ jobs:
           python3 scripts/public-check.py --staged
           python3 scripts/public-check.py --archive target/dist/*FFI.zip
       - uses: actions/upload-artifact@v4
+        id: upload
         with:
-          name: checked-sdk
+          name: checked-sdk-${{ github.run_attempt }}
           if-no-files-found: error
+          compression-level: 0
           path: |
             Package.swift
             apple/Sources/*/Bindings.swift
@@ -80,7 +162,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          name: checked-sdk
+          artifact-ids: ${{ needs.package.outputs.artifact-id || 'missing' }}
+          merge-multiple: true
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
@@ -88,7 +171,7 @@ jobs:
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
           bash tools/publish-tag.sh "$version"
-  consumers:
+  android-consumers:
     needs: publish
     runs-on: macos-latest
     permissions:
@@ -113,5 +196,19 @@ jobs:
           repository=https://maven.pkg.github.com/hyperlapse122/plaud
           android/gradlew -p android/host-consumer test -PplaudRepository="$repository"
           android/gradlew -p android/consumer assembleDebug assembleDebugAndroidTest -PplaudRepository="$repository"
-      - name: Build Git tag consumers
-        run: bash tools/check-tag.sh
+  rust-consumer:
+    needs: publish
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash tools/check-tag.sh rust
+  swift-consumer:
+    needs: publish
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash tools/check-tag.sh swift
