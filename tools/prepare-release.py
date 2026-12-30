@@ -13,7 +13,14 @@ if not re.fullmatch(r"\d+\.\d+\.\d+(-next\.\d+)?", version) or version == old:
 subprocess.run(["knope", "prepare", "--override-version", version], check=True)
 if tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"] != version:
     sys.exit("Knope did not update the workspace. Check .changeset/.")
-for file in ("README.md", "android/consumer/build.gradle.kts", "android/host-consumer/build.gradle.kts"):
+for file in (
+    "README.md",
+    "android/consumer/build.gradle.kts",
+    "android/host-consumer/build.gradle.kts",
+    "docs/quickstart/kotlin.md",
+    "docs/quickstart/rust.md",
+    "docs/quickstart/swift.md",
+):
     path = Path(file)
     source = path.read_text()
     if old not in source:
