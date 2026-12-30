@@ -12,6 +12,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Download from the mirror of Maven Central
+        run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
