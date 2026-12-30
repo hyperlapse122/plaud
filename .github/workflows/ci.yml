@@ -16,6 +16,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: ./.github/actions/sccache
       - run: rustup component add rustfmt clippy
       - run: python3 scripts/public-check.py --history
       - run: python3 tools/coverage.py --baseline
@@ -36,6 +37,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/sccache
       - name: Download from the mirror of Maven Central
         run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
       - uses: actions/setup-java@v5
@@ -59,6 +61,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/sccache
       - run: brew install xcodegen
       - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
       - run: python3 tools/bindings.py host --debug
