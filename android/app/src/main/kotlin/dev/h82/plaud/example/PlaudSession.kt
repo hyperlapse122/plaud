@@ -686,7 +686,7 @@ internal class PlaudSession(
                 forgetDevice()
                 saveSecrets(this)
             }
-            mutable.update { it.copy(stage = Stage.CHOOSE, serial = null, nearby = emptyList()) }
+            mutable.update { it.copy(stage = Stage.CHOOSE, serial = null, nearby = emptyList(), recordings = emptyList()) }
             updateLibrary()
             if (visible) scan()
         }
@@ -743,8 +743,10 @@ internal class PlaudSession(
             recordings() to if (connected && state.value.idle) deletable().toSet() else emptySet()
         }
         mutable.update {
+            // The recorder sends no list while it is recording or out of reach. Keep its last known entries.
+            val merged = if (connected && it.connected && it.idle) recordings else recordings.withDeviceEntries(it.recordings)
             it.copy(
-                recordings = recordings.sortedByDescending(Recording::sessionId),
+                recordings = merged.sortedByDescending(Recording::sessionId),
                 verified = if (it.connected) verified else emptySet(),
                 listLoaded = true,
             )
@@ -860,4 +862,12 @@ private fun problem(error: Exception, @StringRes fallback: Int): Int {
         "network" in message || "dns" in message || "could not send the request" in message -> R.string.problems_offline
         else -> fallback
     }
+}
+
+/** Adds what an earlier list of the recorder said to a list that only covers saved copies. */
+internal fun List<Recording>.withDeviceEntries(previous: List<Recording>): List<Recording> {
+    val onDevice = previous.filter(Recording::onDevice).associateBy(Recording::sessionId)
+    val saved = map { if (it.sessionId in onDevice) it.copy(onDevice = true) else it }
+    val listed = saved.mapTo(mutableSetOf(), Recording::sessionId)
+    return saved + onDevice.values.filter { it.sessionId !in listed && !it.downloaded }
 }
