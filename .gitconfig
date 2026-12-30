@@ -1,0 +1,3 @@
+[hook "plaud-commit-message"]
+	event = commit-msg
+	command = "sh -c 'test ! -f scripts/check-commits.py || git stripspace --strip-comments < \"$1\" | python3 scripts/check-commits.py' plaud-commit-message"
