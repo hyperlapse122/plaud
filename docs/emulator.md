@@ -1,5 +1,7 @@
 # Plaud Note Pro emulator
 
+The emulator is a development tool that you run from a clone of this repository. You do not need it to [install the SDK](../README.md#install-the-sdk).
+
 Use the Rust model to exercise recording, device controls, and the GATT protocol without a physical recorder. The advertised serial is `8810000000000001`. Use synthetic account values with the model.
 
 The [local firmware command](firmware.md) is separate. It boots a local V67585 file in Renode and offers the same transport. A rejected file never starts a model. The [synthetic CPU tests](renode.md#reproduce-the-execution-checks) use a separate GATT listener with no model or HTTP controls.

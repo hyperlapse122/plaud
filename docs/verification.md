@@ -1,5 +1,7 @@
 # Native verification
 
+Use this page to test the SDK from source. To check that a published release works in your project, follow a [quickstart](../README.md#install-the-sdk).
+
 This record separates what ran on December 29–30, 2026 KST from the [earlier physical results](verification-results.md). The [baseline inventory](migration/coverage.md) records the disposition of every old file and test. A test mapping does not imply that the corresponding platform test ran.
 
 ## Reproduce the build without a device or account

@@ -1,12 +1,10 @@
 # Plaud on Apple platforms
 
+To add the SDK to your own app, follow the [Swift quickstart](../docs/quickstart/swift.md). This page covers Bluetooth integration, the package built from source, and the example app.
+
 The Swift package contains the `Plaud` SDK for iOS 17, iPadOS 17, and native macOS 13 or later. The separate `PlaudTesting` product connects the SDK to a local simulated Note Pro or an external test bridge. The macOS-only [host testing package](HostTesting/Package.swift) starts and controls an external model.
 
-From the repository root, run `python3 tools/bindings.py apple` to generate the SDK and test companion. These outputs are enough for the SDK package, standalone consumer, and example app. Run `python3 tools/bindings.py host` if you also need the macOS host package. See the [bindings command](../tools/bindings.py) for build variants.
-
 ## Use the SDK
-
-Add the `apple` directory as a SwiftPM dependency and select the `Plaud` product. See the separate [SwiftPM consumer](Consumer/Package.swift) for a minimal dependency declaration.
 
 1. Create a `PlaudClient` with an app-private directory.
 2. Restore its opaque account data from the Keychain or sign in with an authorized response key.
@@ -15,6 +13,12 @@ Add the `apple` directory as a SwiftPM dependency and select the `Plaud` product
 5. Save new opaque account data after sign-in and again after connecting. Poll recorder events on your worker queue. Run `progress()` and `cancel()` on a separate queue to observe or stop a blocking download.
 
 Use the new GATT object after reconnecting. Keep the client if the app still has the same library and account. For Bluetooth restoration on iOS, set a stable restoration identifier and declare `bluetooth-central` in the app's background modes. Pass the saved device identifier and its manufacturer data when resuming a search.
+
+## Build the package from source
+
+From the repository root, run `python3 tools/bindings.py apple` to generate the SDK and test companion. These outputs are enough for the SDK package, standalone consumer, and example app. Run `python3 tools/bindings.py host` if you also need the macOS host package. See the [bindings command](../tools/bindings.py) for build variants.
+
+To use the local build, add the `apple` directory as a SwiftPM dependency and select the `Plaud` product. See the [SwiftPM consumer](Consumer/Package.swift) for a minimal declaration.
 
 ## Build the Apple example
 

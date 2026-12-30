@@ -1,6 +1,6 @@
 # Native iOS route mapping
 
-The routes below map the previous Expo screens to their SwiftUI destinations. The example supports English and Korean in the native string resources.
+This is a historical record of the move from the Expo app. The routes below map the previous Expo screens to their SwiftUI destinations. The example supports English and Korean in the native string resources.
 
 | Expo route | SwiftUI view | Actions and states |
 | --- | --- | --- |

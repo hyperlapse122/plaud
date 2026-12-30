@@ -28,4 +28,4 @@ Contribute only material you have permission to license. Keep manufacturer softw
 
 The [public content check](scripts/public-check.py) accepts extra blocked values in the `PUBLIC_CHECK_VALUES` environment variable, one per line. Use `--hash` with standard input for new blocked terms. Review any binary before adding its hash to [the rules](scripts/public-check.json) and record its origin and license in [the notices](THIRD_PARTY_NOTICES.md). Inspect the files yourself as well. The scanner cannot identify arbitrary opaque bytes.
 
-The manual package workflow builds and checks local outputs on main. It has no publication step. See [verification](docs/verification.md) for the model, native applications and separate hardware checks.
+See the [release steps](docs/build.md#release-the-sdk) for the publishing workflow. See [verification](docs/verification.md) for the model, native applications and separate hardware checks.

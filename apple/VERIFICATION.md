@@ -27,7 +27,7 @@ Use the result bundle path printed by the test runner. Keep the exported manifes
 
 ## Manual checks
 
-Use [the example launch options](README.md#build-the-ios-example). For visual checks, use both English and Korean and an accessibility Dynamic Type size.
+Use [the example launch options](README.md#build-the-apple-example). For visual checks, use both English and Korean and an accessibility Dynamic Type size.
 
 1. From **Welcome**, open **Sign in**, enter incomplete fields, and submit. The form keeps the draft and gives a recovery action. With authorized credentials and response key, complete sign-in and pick a nearby recorder. Deny Bluetooth access, grant it from Settings, and return. Check that discovery resumes.
 2. Start the local simulation. In **Recordings**, start, pause, resume, listen live across multiple audio batches, stop listening, and stop recording. Use the simulated record button to start and stop another recording. Check that the timer and list track both workflows.
