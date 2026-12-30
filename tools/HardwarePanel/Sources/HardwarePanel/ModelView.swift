@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ModelView: View {
     @Bindable var model: PanelModel
-    @State private var batteryDraft: Double?
 
     var body: some View {
         ScrollView {
@@ -30,7 +29,6 @@ struct ModelView: View {
             .frame(maxWidth: 950)
             .frame(maxWidth: .infinity)
         }
-        .onChange(of: model.generation) { batteryDraft = nil }
     }
 
     private var connection: some View {
@@ -155,25 +153,9 @@ struct ModelView: View {
             Text("Power and USB")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
-            let level = Int(batteryDraft ?? Double(status.battery.level))
-            HStack {
-                Slider(value: Binding(
-                    get: { batteryDraft ?? Double(status.battery.level) },
-                    set: { batteryDraft = $0 }
-                ), in: 0...100, step: 1) {
-                    Text("Battery level")
-                }
-                Text("\(level)%")
-                    .monospacedDigit()
-                    .frame(minWidth: 38, alignment: .trailing)
-                Button("Apply") {
-                    batteryDraft = nil
-                    send(.battery(level))
-                }
-                .accessibilityLabel("Apply battery level")
-                .disabled(level == status.battery.level)
-            }
-            .disabled(!model.canControl)
+            BatteryLevelControl(level: status.battery.level) { send(.battery($0)) }
+                .id(model.generation)
+                .disabled(!model.canControl)
             Toggle("Charger connected", isOn: Binding(
                 get: { status.battery.charging }, set: { send(.charging($0)) }
             ))

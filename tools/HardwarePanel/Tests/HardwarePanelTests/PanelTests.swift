@@ -35,17 +35,6 @@ import Testing
     }
 }
 
-@Test func displaysOnlyReportedFirmwareCheckpoints() {
-    let result = FirmwareResult(
-        code: 1, signaled: false,
-        output: "Synthetic test fixture\nBank 0: first checkpoint\nBank 0: second checkpoint\n",
-        truncated: false
-    )
-    #expect(result.termination == "CLI exit status 1")
-    #expect(result.banks[0].lines == ["first checkpoint", "second checkpoint"])
-    #expect(result.banks[1].lines.isEmpty)
-}
-
 @Test(.enabled(if: ProcessInfo.processInfo.environment["PLAUD_PANEL_INTEGRATION"] == "1"))
 func controlsFreshRustModelThroughHTTP() async throws {
     struct Server: Decodable { let httpUrl: String; let token: String }
@@ -88,7 +77,11 @@ func controlsFreshRustModelThroughHTTP() async throws {
     #expect(paused.hardware?.indicator == "orangePause")
     let pausedAgain = try await api.status()
     #expect(paused.hardware?.display.elapsedMs == pausedAgain.hardware?.display.elapsedMs)
-    await #expect(throws: ModelAPIError.rejected) { try await api.command(.highlight) }
+    let refusal = await #expect(throws: ModelAPIError.self) { try await api.command(.highlight) }
+    guard case .rejected = refusal else {
+        Issue.record("The model answered \(String(describing: refusal))")
+        return
+    }
 
     let resumed = try await api.command(.resume)
     #expect(resumed.recording?.state == .recording)
@@ -108,35 +101,6 @@ func controlsFreshRustModelThroughHTTP() async throws {
     ])
 }
 
-@Test(.enabled(if: ProcessInfo.processInfo.environment["PLAUD_PANEL_INTEGRATION"] == "1"))
-func reportsActualFirmwareCLIRejection() async throws {
-    let temporary = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-    try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false)
-    defer { try? FileManager.default.removeItem(at: temporary) }
-    let image = temporary.appending(path: "unsupported image.bin")
-    try Data("Synthetic unsupported image".utf8).write(to: image)
-
-    let result = try await FirmwareRunner(repository: repository).run(image: image)
-    #expect(result.code == 1)
-    #expect(!result.signaled)
-    #expect(!result.output.isEmpty)
-    #expect(result.banks.allSatisfy { $0.lines.isEmpty })
-}
-
-@Test(.enabled(if: ProcessInfo.processInfo.environment["PLAUD_NOTE_PRO_FIRMWARE"] != nil))
-func reportsBothV67585StartupCheckpointsWithoutClaimingBoot() async throws {
-    let path = try #require(ProcessInfo.processInfo.environment["PLAUD_NOTE_PRO_FIRMWARE"])
-    let result = try await FirmwareRunner(repository: repository).run(image: URL(filePath: path))
-    #expect(!result.signaled)
-    #expect(!result.truncated)
-    #expect(result.code == 1)
-    #expect(result.output.contains("No GATT bridge started"))
-    for (bank, pc) in zip(result.banks, ["0x02063014", "0x02511014"]) {
-        #expect(bank.lines.contains { $0.contains(pc) && $0.contains("89486 instructions") })
-        #expect(bank.lines.contains { $0.contains("unmapped instruction fetch at 0x0004d438") })
-    }
-}
-
-private var repository: URL {
+var repository: URL {
     (0..<5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
 }

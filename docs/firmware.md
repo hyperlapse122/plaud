@@ -145,7 +145,7 @@ cargo test --locked -p plaud-sdk --test firmware the_application_closes -- --ign
 | Signature check, malformed and wrong signature | Passed. The application refused both. |
 | Silence while the processor is halted | Passed |
 | Restart keeps the serial number and the storage | Passed |
-| Two recordings one after the other | Passed |
+| Two recordings one after the other | Passed. A separate run made 45 recordings in one session without a stop. |
 | Session of an owner: status, live listening, recording, pause, button, list, download, playable copy, deletion, name, charger and reconnect | Passed through the Rust SDK with the [owner's account](#connect-as-the-owner). |
 | Session of an owner in the example apps | Not run. The simulation mode of the apps uses the test account. |
 

@@ -62,7 +62,7 @@ struct ModelEvent: Decodable, Equatable, Identifiable {
 }
 
 enum ModelCommand: Equatable {
-    case record, pause, resume, highlight, wake
+    case record, pause, resume, highlight, wake, dropLink
     case battery(Int), charging(Bool), usb(Bool)
 
     var method: String {
@@ -75,6 +75,7 @@ enum ModelCommand: Equatable {
         case .battery: "set_battery"
         case .charging: "set_charging"
         case .usb: "set_usb_disk"
+        case .dropLink: "drop_link"
         }
     }
 
@@ -114,7 +115,7 @@ enum ModelCommand: Equatable {
 }
 
 enum ModelAPIError: LocalizedError, Equatable {
-    case invalidURL, invalidToken, unavailable, redirect, unauthorized, rejected, incompatible, response(Int)
+    case invalidURL, invalidToken, unavailable, redirect, unauthorized, rejected(String?), incompatible, response(Int)
 
     var errorDescription: String? {
         switch self {
@@ -140,6 +141,7 @@ enum ModelAPIError: LocalizedError, Equatable {
 
 final class ModelAPI: Sendable {
     private struct CommandReply: Decodable { let status: ModelStatus }
+    private struct Refusal: Decodable { let error: String }
     private struct EventsReply: Decodable { let events: [ModelEvent] }
 
     let origin: URL
@@ -211,9 +213,18 @@ final class ModelAPI: Sendable {
         return reply.events
     }
 
-    private func request<T: Decodable>(
+    func request<T: Decodable>(
         _ path: String, query: [URLQueryItem] = [], body: Data? = nil
     ) async throws -> T {
+        let data = try await data(path, query: query, body: body)
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw ModelAPIError.incompatible
+        }
+    }
+
+    func data(_ path: String, query: [URLQueryItem] = [], body: Data? = nil) async throws -> Data {
         var url = URLComponents()
         url.path = path
         url.queryItems = query.isEmpty ? nil : query
@@ -240,14 +251,11 @@ final class ModelAPI: Sendable {
         case 200..<300: break
         case 300..<400: throw ModelAPIError.redirect
         case 401, 403: throw ModelAPIError.unauthorized
-        case 400 where body != nil: throw ModelAPIError.rejected
+        case 400 where body != nil:
+            throw ModelAPIError.rejected((try? JSONDecoder().decode(Refusal.self, from: data))?.error)
         default: throw ModelAPIError.response(response.statusCode)
         }
-        do {
-            return try JSONDecoder().decode(T.self, from: data)
-        } catch {
-            throw ModelAPIError.incompatible
-        }
+        return data
     }
 }
 
