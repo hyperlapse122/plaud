@@ -214,6 +214,19 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(app.connection, .off)
     }
 
+    func testUnavailableBridgeExplainsWhatToCheckAndKeepsRetrying() async throws {
+        var configurations = [BridgeConfiguration(url: "ws://127.0.0.1:1/gatt", token: "synthetic-token")]
+        if let host = BridgeConfiguration.launch { configurations.append(.init(url: host.url, token: "wrong-token")) }
+        for configuration in configurations {
+            let app = try isolatedApp().app
+            app.enterSimulation(.bridge(configuration))
+            addTeardownBlock { await app.leaveSimulation() }
+            try await waitFor("Bridge failure reported") { app.problem != nil }
+            XCTAssertEqual(app.problem, "bridgeFailed")
+            XCTAssertEqual(app.connection, .waiting)
+        }
+    }
+
     func testDevicePickerHandlesPermissionRecoveryAndIgnoresOldScans() async throws {
         let fixture = try isolatedApp()
         try fixture.credentials.save(savedOwner(accountID: "synthetic-owner"))
@@ -339,6 +352,11 @@ final class SessionTests: XCTestCase {
         await app.start()
         XCTAssertTrue(app.ready)
         XCTAssertEqual(app.connection, .off)
+    }
+
+    func testTextKeepsLiteralPercentSigns() {
+        XCTAssertTrue(t("batteryModeNote").contains("20%"))
+        XCTAssertTrue(t("downloading", 45).contains("45%"))
     }
 
     func testRecordingDatesAndTimesUseEnglishAndKorean() throws {

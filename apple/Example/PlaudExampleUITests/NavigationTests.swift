@@ -23,6 +23,9 @@ final class NavigationTests: XCTestCase {
         capture("Welcome")
         tap(app.buttons["sign-in"])
         XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 10))
+        let passwordNote = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Google or Apple'")).firstMatch
+        for _ in 0..<3 where !passwordNote.exists { app.swipeUp() }
+        XCTAssertTrue(passwordNote.waitForExistence(timeout: 5))
         capture("Sign in")
         tap(app.navigationBars.buttons.firstMatch)
         tap(app.buttons["try-simulation"])
@@ -59,16 +62,29 @@ final class NavigationTests: XCTestCase {
         let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == NO"), object: remove)
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 10), .completed)
         XCTAssertTrue(app.buttons["playback-play"].exists)
+        tap(app.buttons["Move to trash"])
+        XCTAssertTrue(app.buttons["record"].waitForExistence(timeout: 10))
 
         tap(app.tabBars.buttons["Device"])
         XCTAssertTrue(app.navigationBars["Device"].waitForExistence(timeout: 10))
         capture("Device")
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts["USB disk"].waitForExistence(timeout: 5))
         tap(app.tabBars.buttons["Settings"])
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["The trash is empty"].exists)
+        tap(app.tabBars.buttons["Device"])
+        for _ in 0..<3 where !app.buttons["Disconnect"].isHittable { app.swipeDown() }
+        tap(app.buttons["Disconnect"])
+        tap(app.tabBars.buttons["Settings"])
+        XCTAssertTrue(app.staticTexts["The Note Pro is not connected."].waitForExistence(timeout: 10))
         capture("Settings")
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Trash'")).firstMatch)
         XCTAssertTrue(app.navigationBars["Trash"].waitForExistence(timeout: 10))
+        let trashed = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Studio take'")).firstMatch
+        XCTAssertTrue(trashed.waitForExistence(timeout: 10))
+        XCTAssertFalse(trashed.label.contains("cannot be played"))
+        tap(app.buttons["Restore"])
         XCTAssertTrue(app.staticTexts["The trash is empty"].waitForExistence(timeout: 10))
         capture("Trash")
     }

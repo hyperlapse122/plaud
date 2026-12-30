@@ -184,7 +184,7 @@ struct RecordingRow: View {
                 Label(t(recording.partialBytes > 0 ? "resumeDownload" : "onDeviceOnly"), systemImage: "arrow.down.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else if recording.downloaded && recording.playbackPath == nil {
+            } else if recording.downloaded && !recording.trashed && recording.playbackPath == nil {
                 Label(t("notPlayable"), systemImage: "exclamationmark.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)

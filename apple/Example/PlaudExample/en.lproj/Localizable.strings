@@ -17,6 +17,7 @@
 "bluetoothOff" = "Bluetooth is off. Turn it on in the settings of the phone.";
 "boundElsewhere" = "This Note Pro is registered to another Plaud account.";
 "bridgeDevice" = "Test bridge";
+"bridgeFailed" = "Could not reach the test bridge. Check its URL and token.";
 "cancel" = "Cancel";
 "charging" = "charging";
 "checkFirmware" = "Check for a firmware update";
@@ -178,6 +179,7 @@
 "unregistered" = "Not registered";
 "updating" = "The Note Pro is installing an update. Try again later.";
 "usbDisk" = "A computer uses the Note Pro as a disk. Remove the cable and try again.";
+"usbDiskMode" = "USB disk";
 "usbDiskNote" = "Applies the next time you connect a cable. The Note Pro does not report which one is set.";
 "usbDiskOff" = "Charge only";
 "usbDiskOffDone" = "The Note Pro only charges the next time you connect a cable.";

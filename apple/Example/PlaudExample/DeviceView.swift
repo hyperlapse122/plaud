@@ -118,7 +118,7 @@ struct DeviceView: View {
             Button(t("usbDiskOn")) { setUSB(true) }.disabled(locked)
             Button(t("usbDiskOff")) { setUSB(false) }.disabled(locked)
         } header: {
-            Text(t("usbDisk"))
+            Text(t("usbDiskMode"))
         } footer: {
             Text(t("usbDiskNote"))
         }

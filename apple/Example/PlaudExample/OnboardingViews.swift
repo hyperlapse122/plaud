@@ -109,8 +109,11 @@ struct SignInView: View {
                         .onSubmit(submit)
                 }
             } footer: {
-                Text(t("responseKeyNote"))
-                Text(t("signInPasswordNote"))
+                // A Form footer shows only the first of several sibling views.
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(t("responseKeyNote"))
+                    Text(t("signInPasswordNote"))
+                }
             }
 
             Section {

@@ -1,9 +1,11 @@
 import Foundation
 import Plaud
+import PlaudTesting
 import SwiftUI
 
 func t(_ key: String, _ arguments: CVarArg...) -> String {
-    String(format: NSLocalizedString(key, comment: ""), locale: .current, arguments: arguments)
+    let text = NSLocalizedString(key, comment: "")
+    return arguments.isEmpty ? text : String(format: text, locale: .current, arguments: arguments)
 }
 
 struct AppProblem: LocalizedError {
@@ -15,6 +17,7 @@ struct AppProblem: LocalizedError {
 
     static func key(for error: Error) -> String {
         if let problem = error as? AppProblem { return problem.key }
+        if error is TestingError { return "bridgeFailed" }
         if let problem = error as? BluetoothProblem {
             switch problem {
             case .poweredOff: return "bluetoothOff"

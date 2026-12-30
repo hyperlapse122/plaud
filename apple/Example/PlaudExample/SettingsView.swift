@@ -26,9 +26,11 @@ struct SettingsView: View {
             } header: {
                 Text(t("storage"))
             } footer: {
-                Text(t("freeUpNote"))
-                if model.connection != .connected { Text(t("disconnected")) }
-                else if !model.isIdle { Text(t("recordingActive")) }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(t("freeUpNote"))
+                    if model.connection != .connected { Text(t("disconnected")) }
+                    else if !model.isIdle { Text(t("recordingActive")) }
+                }
             }
 
             Section {
