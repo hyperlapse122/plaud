@@ -76,8 +76,7 @@ Run `python3 tools/bindings.py --help` for the available options.
 
 ## Release the SDK
 
-Development builds still use `apple/Package.swift`
-and the local Maven directory.
+Development builds use `apple/Package.swift` and the local Maven directory.
 
 We use Knope as a single package because it reads Changesets and updates
 `workspace.package.version` directly. Sampo can group unpublished crates with `fixed`, but requires a

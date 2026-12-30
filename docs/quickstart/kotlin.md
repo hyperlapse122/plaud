@@ -4,7 +4,7 @@ Build an Android app that opens a Plaud client in an empty directory and checks 
 
 ## Prerequisites
 
-- JDK 17 or later.
+- JDK 17 or 21. Gradle 8.13 does not run on JDK 24 or later.
 - Android SDK Platform 36 and Build Tools 36.0.0, with `ANDROID_HOME` set to the SDK directory and `adb` on your `PATH`.
 - [Gradle](https://gradle.org/install/), to create the project wrapper.
 - An Android device with USB debugging or a running Android emulator, with Android 8.0 (API 26) or later.
