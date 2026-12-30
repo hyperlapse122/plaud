@@ -52,7 +52,9 @@ final class LivePlaybackListener: LiveAudio, @unchecked Sendable {
 @MainActor
 final class LivePlayback {
     private var player: AVAudioPlayer?
+    #if os(iOS)
     private var audioSessionActive = false
+    #endif
 
     func play(_ ogg: Data, started: () -> Void) async throws {
         try Task.checkCancellation()
@@ -74,12 +76,14 @@ final class LivePlayback {
             self.player = nil
         }
 
+        #if os(iOS)
         if !audioSessionActive {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .spokenAudio)
             try session.setActive(true)
             audioSessionActive = true
         }
+        #endif
         guard player.play() else { throw AppProblem("notPlayable") }
         started()
         while player.isPlaying {
@@ -89,9 +93,11 @@ final class LivePlayback {
 
     func stop() {
         player?.stop()
+        #if os(iOS)
         if audioSessionActive {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             audioSessionActive = false
         }
+        #endif
     }
 }

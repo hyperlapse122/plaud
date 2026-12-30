@@ -139,7 +139,7 @@ struct TrashView: View {
         .navigationTitle(t("trash"))
         .toolbar {
             if !trashed.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: trailingToolbarPlacement) {
                     Button(t("emptyTrash"), role: .destructive, action: confirmEmpty)
                         .disabled(model.busy || model.transferRunning)
                 }

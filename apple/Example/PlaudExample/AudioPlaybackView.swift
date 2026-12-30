@@ -127,13 +127,17 @@ struct AudioPlaybackView: View {
             player.pause()
             playing = false
             position = player.currentTime
+            #if os(iOS)
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            #endif
             return
         }
         do {
+            #if os(iOS)
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .spokenAudio)
             try session.setActive(true)
+            #endif
             if position >= player.duration { position = 0 }
             player.currentTime = position
             guard player.play() else { throw AppProblem("notPlayable") }
@@ -159,7 +163,9 @@ struct AudioPlaybackView: View {
         guard playing else { return }
         position = player?.currentTime ?? 0
         playing = false
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
     }
 
     private func releasePlayer() {

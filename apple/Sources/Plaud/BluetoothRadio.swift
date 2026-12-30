@@ -37,7 +37,9 @@ public final class BluetoothRadio: NSObject, @preconcurrency CBCentralManagerDel
     private var connecting: UUID?
     private var timeout: Task<Void, Never>?
     private var link: BluetoothGatt?
+    #if os(iOS)
     private var background = false
+    #endif
 
     public init(restorationIdentifier: String? = nil) {
         self.restorationIdentifier = restorationIdentifier
@@ -68,11 +70,14 @@ public final class BluetoothRadio: NSObject, @preconcurrency CBCentralManagerDel
         return .init(id: id, advertisement: advertisement, manufacturerData: manufacturerData)
     }
 
+    /// Applies the iOS background scan filter while the app is suspended.
     public func setBackground(_ background: Bool) {
+        #if os(iOS)
         guard self.background != background else { return }
         self.background = background
         manager?.stopScan()
         if let manager { updateScan(manager) }
+        #endif
     }
 
     public func stopSearch() {
@@ -144,7 +149,11 @@ public final class BluetoothRadio: NSObject, @preconcurrency CBCentralManagerDel
                 }
             }
             if advertise != nil, !central.isScanning {
+                #if os(iOS)
                 central.scanForPeripherals(withServices: background ? [serviceID] : nil)
+                #else
+                central.scanForPeripherals(withServices: nil)
+                #endif
             }
         case .poweredOff: report?(.poweredOff)
         case .unauthorized: report?(.authorizationDenied)

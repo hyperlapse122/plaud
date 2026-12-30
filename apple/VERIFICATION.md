@@ -3,13 +3,12 @@
 Run from the repository root after generating the native bindings with `python3 tools/bindings.py apple`. Generate the macOS host package with `python3 tools/bindings.py host` before running its test. On a host with more than one Swift installation, `xcrun swift` selects Xcode's Swift toolchain.
 
 ```sh
-xcrun swift test --package-path apple
-xcrun swift test --package-path apple/HostTesting
-xcrun swift run --package-path apple/Consumer Consumer
-xcodegen generate --spec apple/Example/project.yml
-xcodebuild -project apple/Example/PlaudExample.xcodeproj -scheme PlaudExample \
-  -destination 'generic/platform=iOS Simulator' CODE_SIGN_IDENTITY=- build-for-testing
+bash tools/check-apple.sh
 ```
+
+The script builds the example for a generic iOS device and native macOS. It runs the package tests on the Mac and on temporary iPhone and iPad simulators. Install an iOS runtime that supports iPhone 16 and iPad Pro 11-inch (M4). The script removes each simulator after the test run.
+
+For a hardware check, pair a Note Pro on each platform and download a recording. Relaunch the app offline and play the local copy. On iPad, repeat in a narrow window and rotate the device. On Mac, deny Bluetooth access, grant it in System Settings, then sleep and wake the Mac during a connection. Check whether the app can reconnect and finish a download. Record these results separately from model tests.
 
 The SDK tests use a local model. They cover recording commands, hardware button events, settings, offline copies, verified and confirmed deletion, download, rename, trash, and restoration. The host test starts its own loopback bridge, controls it over HTTP, loses the GATT link, and opens a fresh connection. The standalone consumer links the production Swift SDK from a second package.
 

@@ -4,7 +4,9 @@ import Plaud
 import PlaudTesting
 import Security
 import SwiftUI
+#if os(iOS)
 import UIKit
+#endif
 import XCTest
 @testable import PlaudExample
 
@@ -235,6 +237,7 @@ final class SessionTests: XCTestCase {
                            libraryDirectory: fixture.directory, radio: radio)
         await app.start()
         XCTAssertTrue(app.needsDevice)
+        #if os(iOS)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         let picker = UIHostingController(rootView: NavigationStack { ChooseDeviceView(model: app) })
@@ -243,8 +246,11 @@ final class SessionTests: XCTestCase {
         defer {
             window.isHidden = true
             window.rootViewController = nil
-            app.stopChoosing()
         }
+        #else
+        app.search()
+        #endif
+        defer { app.stopChoosing() }
         try await waitFor("Picker did not start discovery") { radio.report != nil }
         let stale = try XCTUnwrap(radio.report)
         stale(.authorizationDenied)
@@ -262,6 +268,7 @@ final class SessionTests: XCTestCase {
         found(item)
         XCTAssertEqual(app.nearby.map(\.id), [item.id])
         XCTAssertEqual(app.nearby.first?.advertisement.bound, false)
+        #if os(iOS)
         XCTAssertTrue(picker.view.window === window)
         picker.view.layoutIfNeeded()
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
@@ -271,6 +278,7 @@ final class SessionTests: XCTestCase {
         shot.name = "Choose device"
         shot.lifetime = .keepAlways
         add(shot)
+        #endif
         let last = try XCTUnwrap(radio.report)
         app.stopChoosing()
         last(.authorizationDenied)

@@ -55,10 +55,18 @@ struct DeviceView: View {
             }
         }
         .navigationTitle(t("device"))
-        .refreshable {
-            do { try await model.refresh() }
-            catch { notice = Notice(error: error) }
+        .refreshable { await reportRefresh() }
+        #if os(macOS)
+        .toolbar {
+            ToolbarItem {
+                Button {
+                    Task { await reportRefresh() }
+                } label: {
+                    Label(t("refresh"), systemImage: "arrow.clockwise")
+                }
+            }
         }
+        #endif
         .alert(item: $notice) { $0.alert }
         .sheet(item: $rename) { target in RenameView(model: model, target: target) }
     }
@@ -142,6 +150,11 @@ struct DeviceView: View {
     private func storageValue(_ status: DeviceStatus) -> String {
         guard let free = status.freeBytes, let total = status.totalBytes else { return t("unknown") }
         return t("freeOf", fileSize(free), fileSize(total))
+    }
+
+    private func reportRefresh() async {
+        do { try await model.refresh() }
+        catch { notice = Notice(error: error) }
     }
 
     private func run(_ operation: @escaping () async throws -> Void) {
