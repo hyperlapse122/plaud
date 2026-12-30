@@ -661,6 +661,7 @@ final class AppModel {
         problem = key
         if key == "accountRejected" || key == "boundElsewhere" || key == "signInExpired" {
             wantsConnection = false
+            connection = .off
             return
         }
         guard wantsConnection, !needsDevice else { return }
@@ -699,8 +700,8 @@ final class AppModel {
             let records = try await work { try client.recordings() }
             if self.client === client, current(generation) {
                 let merged: [Recording]
-                if connection == .connected, !isIdle {
-                    // The recorder cannot send its list mid-recording. Keep its last known entries.
+                if connection != .connected || !isIdle {
+                    // The recorder sends no list while it is recording or out of reach. Keep its last known entries.
                     let remote = recordings.filter(\.onDevice)
                     let remoteIDs = Set(remote.map(\.sessionId))
                     let localIDs = Set(records.map(\.sessionId))

@@ -186,6 +186,34 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(app.recordings.allSatisfy(\.onDevice))
     }
 
+    func testRecordingsOnTheDeviceStayListedWhileItIsOutOfReach() async throws {
+        let link = try TestLink.local(options: #"{"recordingSeconds":[3,8]}"#)
+        let app = try isolatedApp { _ in (link, TestGatt(link)) }.app
+        app.setAutomatic(false)
+        app.enterSimulation()
+        addTeardownBlock { await app.leaveSimulation() }
+        try await waitFor("Initial list") { app.recordings.count == 2 }
+        let listed = app.recordings.map(\.sessionId)
+
+        await app.disconnect()
+        XCTAssertEqual(app.connection, .off)
+        XCTAssertEqual(app.recordings.map(\.sessionId), listed)
+        XCTAssertTrue(app.recordings.allSatisfy { $0.onDevice && !$0.downloaded })
+        XCTAssertFalse(app.canDownload)
+
+        await app.leaveSimulation()
+        XCTAssertTrue(app.recordings.isEmpty)
+    }
+
+    func testRefusedAccountStopsReconnecting() async throws {
+        let app = try isolatedApp { _ in throw PlaudError.AccountRejected }.app
+        app.enterSimulation()
+        addTeardownBlock { await app.leaveSimulation() }
+        try await waitFor("Refusal reported") { app.problem != nil }
+        XCTAssertEqual(app.problem, "accountRejected")
+        XCTAssertEqual(app.connection, .off)
+    }
+
     func testDevicePickerHandlesPermissionRecoveryAndIgnoresOldScans() async throws {
         let fixture = try isolatedApp()
         try fixture.credentials.save(savedOwner(accountID: "synthetic-owner"))
