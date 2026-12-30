@@ -1,0 +1,24 @@
+// Maven Central limits downloads by IP address, and hosted runners share their addresses.
+// This script asks Google's mirror of Maven Central first. The repositories of the build follow.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2'
+
+beforeSettings { settings ->
+    [settings.pluginManagement.repositories, settings.dependencyResolutionManagement.repositories].each {
+        it.maven {
+            name = 'MavenCentralMirror'
+            url = mirror
+            content {
+                excludeGroupByRegex('dev\\.h82(\\..*)?')
+                excludeGroupByRegex('androidx(\\..*)?')
+                excludeGroupByRegex('com\\.android(\\..*)?')
+            }
+        }
+    }
+}
+
+// Robolectric downloads its Android runtime itself.
+allprojects {
+    tasks.withType(Test).configureEach {
+        systemProperty 'robolectric.dependency.repo.url', mirror
+    }
+}

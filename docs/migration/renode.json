@@ -1,0 +1,107 @@
+{
+  "runtime": "Renode 1.17.1",
+  "dates": "2026-12-30 KST",
+  "results": [
+    {
+      "feature": "Synthetic Cortex-M4 UART through GATT",
+      "environment": "synthetic",
+      "status": "PASS",
+      "observations": [
+        "Synthetic Cortex-M4: 304 bytes, SHA-256 01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff, PC 0x110, GPIO 0",
+        "TX ba, halted: no output, resumed: RX [01, 1f], GPIO 1",
+        "TX ff, halted: no output, resumed: RX [02, 5a], GPIO 2",
+        "Synthetic Cortex-M4: 304 bytes, SHA-256 01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff, PC 0x110, GPIO 0",
+        "TX 70, halted: no output, resumed: RX [01, d5], GPIO 1",
+        "TX c2, halted: no output, resumed: RX [02, 67], GPIO 2"
+      ]
+    },
+    {
+      "feature": "Synthetic Cortex-M4 UART through GATT",
+      "environment": "kotlin",
+      "status": "PASS",
+      "observations": [
+        "Synthetic Cortex-M4: 304 bytes, SHA-256 01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff, PC 0x110, GPIO 0",
+        "Native TX 8a, halted UART silent, resumed RX [01, 2f], GPIO 1",
+        "Native TX 7c, halted UART silent, resumed RX [02, d9], GPIO 2"
+      ]
+    },
+    {
+      "feature": "Synthetic Cortex-M4 UART through GATT",
+      "environment": "swift",
+      "status": "PASS",
+      "observations": [
+        "Synthetic Cortex-M4: 304 bytes, SHA-256 01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff, PC 0x110, GPIO 0",
+        "Native TX db, halted UART silent, resumed RX [01, 7e], GPIO 1",
+        "Native TX fa, halted UART silent, resumed RX [02, 5f], GPIO 2"
+      ]
+    },
+    {
+      "feature": "Synthetic Cortex-M4 UART through GATT",
+      "environment": "android",
+      "status": "PASS",
+      "observations": [
+        "Synthetic Cortex-M4: 304 bytes, SHA-256 01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff, PC 0x110, GPIO 0",
+        "Native TX ce, halted UART silent, resumed RX [01, 6b], GPIO 1",
+        "Native TX 68, halted UART silent, resumed RX [02, cd], GPIO 2"
+      ]
+    },
+    {
+      "feature": "Synthetic Cortex-M4 UART through GATT",
+      "environment": "ios",
+      "status": "PASS",
+      "observations": [
+        "Synthetic Cortex-M4: 304 bytes, SHA-256 01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff, PC 0x110, GPIO 0",
+        "Native TX b1, halted UART silent, resumed RX [01, 14], GPIO 1",
+        "Native TX d6, halted UART silent, resumed RX [02, 73], GPIO 2"
+      ]
+    },
+    {
+      "feature": "V67585 OTA load and application entry",
+      "environment": "firmware",
+      "status": "PASS",
+      "observations": [
+        "External file, 7641888 bytes, SHA-256 3edbafceb83f395bd202a13530b3ebbac2f41da7b03b58db1ac6377a01a6569c",
+        "First bank, unchanged application, replacement ROM and board of this repository."
+      ]
+    },
+    {
+      "feature": "Note Pro cold boot and recorder readiness",
+      "environment": "firmware",
+      "status": "PASS",
+      "observations": [
+        "The application advertised protocol v20, model 881, build 67585 and the provisioned serial number after a restart.",
+        "About 15 seconds from the command to the startup line."
+      ]
+    },
+    {
+      "feature": "Note Pro peripherals and GATT",
+      "environment": "firmware",
+      "status": "PASS",
+      "observations": [
+        "Pairing code without an owner, home screen with one, charging mark, battery level from 80 to 12 percent.",
+        "Refused a malformed signature and a signature that Plaud did not make, then advertised again.",
+        "Running processor: a malformed signature ended the connection. Halted processor: no response to the same write for five seconds."
+      ]
+    },
+    {
+      "feature": "Note Pro recording with the button",
+      "environment": "firmware",
+      "status": "PASS",
+      "observations": [
+        "Long press, one vibration start, Ogg Opus file on the storage with the played packets, long press, stop."
+      ]
+    },
+    {
+      "feature": "Note Pro recording, transfer and reconnect",
+      "environment": "firmware",
+      "status": "PASS",
+      "observations": [
+        "The Rust SDK signed in as an owner. The application verified the signature, exchanged keys and opened a session.",
+        "Start, live listening, pause, resume and stop from the SDK. Start and stop with the button, reported to the SDK.",
+        "Two recordings listed, one downloaded with the played packets, then deleted on the recorder.",
+        "New name, charging state and a second connection."
+      ]
+    }
+  ],
+  "syntheticRevision": "d8bdbfb"
+}

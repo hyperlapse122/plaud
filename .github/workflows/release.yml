@@ -1,59 +1,42 @@
-name: Release
-
+name: Check local release packages
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
-  publish:
+  package:
     if: github.ref == 'refs/heads/main'
-    environment: release
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: write
-      packages: write
-    env:
-      GH_TOKEN: ${{ github.token }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: pnpm/setup@v3
+      - name: Download from the mirror of Maven Central
+        run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
+      - uses: actions/setup-java@v5
         with:
-          cache: true
-          install: false
-      - name: Require a successful CI run of this commit
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v4
+      - run: brew install xcodegen
+      - name: Install the Android toolchain
         run: |
-          gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push --status success --json databaseId |
-            jq -e 'length > 0'
-      - run: pnpm install --frozen-lockfile
-        env:
-          VP_GIT_HOOKS: "0"
-      - name: Pack
-        run: pnpm --filter "./packages/*" --fail-if-no-match pack --pack-destination "$RUNNER_TEMP/packages"
-      - name: Check the history and the archives
+          sdkmanager 'ndk;29.0.14206865' 'platforms;android-36' 'build-tools;36.0.0'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+      - run: cargo test --locked --workspace
+      - name: Check CLI shutdown with an active SDK session
+        run: |
+          cargo build --locked -p plaud-emulator
+          PLAUD_BINARY="$PWD/target/debug/plaud" cargo test --locked -p plaud-sdk --test cross_bridge cli_sigterm_closes_authenticated_sdk_session -- --ignored
+      - run: python3 tools/bindings.py
+      - run: bash tools/check-android.sh
+      - run: bash tools/check-apple.sh
+      - name: Check source and local package contents
         env:
           PUBLIC_CHECK_VALUES: ${{ secrets.PLAUD_RESPONSE_KEY }}
         run: |
           test -n "$PUBLIC_CHECK_VALUES"
-          pnpm public-check --history
-          pnpm public-check --archive "$RUNNER_TEMP"/packages/*.tgz
-      - name: Publish
-        run: node scripts/publish.mjs "$RUNNER_TEMP/packages"
-        env:
-          NODE_AUTH_TOKEN: ${{ github.token }}
-      - name: Create the GitHub release
-        run: |
-          version=$(jq -r .version packages/protocol/package.json)
-          prerelease=()
-          if [[ $version == *-* ]]; then prerelease=(--prerelease); fi
-          gh release view "v$version" ||
-            gh release create "v$version" --target "$GITHUB_SHA" --generate-notes "${prerelease[@]}"
+          python3 scripts/public-check.py --history
+          python3 tools/check-sdk.py --packages

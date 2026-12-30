@@ -5,7 +5,7 @@ from pathlib import Path
 from struct import unpack_from
 from zipfile import ZipFile
 
-apk = Path("apps/example-react-native/android/app/build/outputs/apk/debug/app-debug.apk")
+apk = Path("android/app/build/outputs/apk/debug/app-debug.apk")
 failures = []
 checked = 0
 if apk.exists():
@@ -27,7 +27,7 @@ if apk.exists():
                 failures.append(Path(name).name)
             checked += 1
 status = "FAIL" if failures else "PASS" if checked else "BLOCKED"
-result = dict(environment="react-native-android", feature="ARM64 ELF load alignment",
+result = dict(environment="android", feature="ARM64 ELF load alignment",
               status=status, evidence=f"{checked} libraries examined",
               reason=", ".join(failures) or ("No ARM64 libraries" if not checked else ""))
 print(status, checked, *failures)

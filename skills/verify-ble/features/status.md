@@ -1,25 +1,5 @@
-# Status
+# Device status
 
-## Sub-features
+Open the device page with the recorder idle. Read the name, battery, firmware, storage, and supported settings. Compare against an independent observation when available. A reported battery percentage is at most 100 and free space is at most total space.
 
-device-info recordings smoke
-
-## How to get to it (user POV)
-
-Start with an idle recorder. Choose smoke to read status and list together.
-
-## Driving it with the BLE CLI
-
-Choose one command per run.
-
-```sh
-scripts/verification/ble.mjs device-info
-scripts/verification/ble.mjs recordings
-scripts/verification/ble.mjs smoke
-```
-
-Require an active-state reply, battery at most 100, free space within capacity, a name and matching setting IDs. Require unique list IDs. Treat contradictory evidence as FAIL and missing prerequisites as BLOCKED.
-
-## Gotchas
-
-An empty list is valid. A busy recorder blocks listing. Settings are read only.
+Open the recording list. An empty list is valid. An active recording or USB disk use can suppress the list. Confirm unique session IDs only when directly observable. Keep this check read-only.

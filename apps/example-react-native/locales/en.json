@@ -1,5 +1,0 @@
-{
-  "ios": {
-    "NSBluetoothAlwaysUsageDescription": "The app uses Bluetooth to connect to your Plaud Note Pro."
-  }
-}

@@ -1,6 +1,6 @@
 # Mobile feature map
 
-Run the same journey on Android and iOS. A PASS requires a recorded action and resulting physical-device state. The helper accepts the feature key with `report <key>`.
+Run the same journey on Android and iOS. A PASS requires a recorded action and resulting physical-device state. Record Android and iOS observations separately.
 
 | Feature     | User journey                                                                               | Pass criterion                                                         |
 | ----------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
@@ -9,7 +9,7 @@ Run the same journey on Android and iOS. A PASS requires a recorded action and r
 | device      | [Open Device and read battery, storage and firmware](device.md)                            | Values arrive from the connected device and remain coherent on refresh |
 | recording   | [Record, Pause, Resume, Stop](recording.md)                                                | Each displayed state changes in response and a new recording appears   |
 | button      | Start and stop a new recording with the physical button                                    | App observes corresponding states and new recording                    |
-| files       | [Open only a recording created for the run, Download and Play](files.md)                   | Download completes, copy is available and audio plays intelligibly     |
+| files       | [Open only a recording created for the run, Download and Play](files.md)                   | Download completes, copy is available and playback position advances     |
 | recovery    | Interrupt a test download or connection, reconnect and retry                               | Transfer or session recovers and the new file remains playable         |
 | lifecycle   | [Background, foreground, restart app, reconnect](lifecycle.md)                             | State returns without a crash and agrees with the device               |
 
@@ -23,4 +23,4 @@ Open the physical target with T3 device tools, launch the installed app and take
 
 ## Gotchas
 
-The example app requires a response key and account login for a real device. A simulated run proves only the simulator. Downloads can include private recordings, so use the protection described in the skill and choose only a run-created item. A UI screenshot can contain a serial or account details and must be sanitized. Neither installation nor a generic unsigned build proves device behavior.
+The example app requires a response key and account login for a real device. A simulated run proves only the simulator. Disable automatic downloads before connection and choose only a run-created item. A UI screenshot can contain a serial or account details and must be sanitized. Neither installation nor a generic unsigned build proves device behavior.

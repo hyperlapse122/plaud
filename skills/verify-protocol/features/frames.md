@@ -1,17 +1,5 @@
-# Frames and commands
+# Wire frames
 
-## Sub-features
+Run `cargo test --locked -p plaud-protocol`. When validating a parser change, find the assertions for the affected fields and packet lengths. Compare fixed fixtures with the [protocol reference](../../../docs/protocol.md).
 
-Command payloads, selected response fields, events, packet reassembly, advertisements and truncated response rejection.
-
-## How to get to it (user POV)
-
-Run `scripts/verification/protocol/run.mjs doctor` from the repository root.
-
-## Driving it with the protocol runner
-
-Run `scripts/verification/protocol/run.mjs run protocol`. PASS requires a zero exit and passing assertions in the saved log. The fixed documented state and recording-stop frames must decode as expected and truncated frames must be rejected.
-
-## Gotchas
-
-The simulator shares helpers with the implementation. Fixed frames cover only selected layouts. Unsupported versions and general malformed frames are not comprehensively tested.
+Require the expected fields from independent state and stop reply bytes. Check manufacturer data for both Note Pro project codes and protocol 20. Check rejection of truncated frames, file payloads, and completion markers. Record any assertion absent from the suite as unverified. A round trip against the model can miss a wire error shared by the encoder and decoder.

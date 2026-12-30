@@ -1,0 +1,19 @@
+[package]
+name = "plaud-firmware"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+getrandom = "0.4"
+sha2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+plaud-emulator = { path = "../plaud-emulator" }
+plaud-protocol = { path = "../plaud-protocol" }
+plaud-testing = { path = "../plaud-testing" }
+tempfile = "3"

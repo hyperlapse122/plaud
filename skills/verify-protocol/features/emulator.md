@@ -1,17 +1,11 @@
 # Emulator
 
-## Sub-features
+Run `cargo test --locked -p plaud-emulator -p plaud-testing -p plaud-host`. For a manual smoke check, start a loopback model and keep its startup JSON in the local terminal.
 
-Scan and advertisement, the raw data WebSocket, the HTTP API, access with a token, the command line and the radio for apps.
+```sh
+cargo run --locked -p plaud-emulator --bin plaud -- serve --port 0 --recordings 3,8
+```
 
-## How to get to it (user POV)
+Use the generated WebSocket URL and token with the native test link. Check that a recording action changes the model state and reaches the connected client. Use `Ctrl+C` to stop the CLI. For an embedded host, call `shutdown()` before releasing it.
 
-Run `scripts/verification/protocol/run.mjs doctor` from the repository root.
-
-## Driving it with the protocol runner
-
-Run `scripts/verification/protocol/run.mjs run emulator`. PASS requires successful builds of the protocol, web and emulator packages, a zero exit and passing assertions in the saved log. The tests open real sockets on free local ports and start `dist/cli.js` as a process.
-
-## Gotchas
-
-The emulator uses the simulator of the protocol package. A pass proves the behavior of `docs/protocol.md` over a socket, not that of a device or of a Bluetooth stack.
+Keep real credentials and recordings out of the model. Record socket, HTTP control, and local model results individually. See the [emulator guide](../../../docs/emulator.md) for transport details.

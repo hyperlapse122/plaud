@@ -1,8 +1,8 @@
-# Direct BLE journeys
+# Physical Bluetooth feature map
 
-Each command runs from the checkout root. See [setup](../SKILL.md).
+- [Link](link.md) covers scan, connection, and reconnection.
+- [Status](status.md) covers the device and recording list.
+- [Record](record.md) covers app controls and the physical button.
+- [Transfer](transfer.md) covers download and playback.
 
-- [link](link.md) covers doctor scan connect reconnect.
-- [status](status.md) covers device-info recordings smoke.
-- [record](record.md) covers recording button.
-- [transfer](transfer.md) covers download full.
+Use the [physical setup](../SKILL.md). Keep phone UI observations and direct GATT trace results in separate rows.

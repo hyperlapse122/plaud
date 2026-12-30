@@ -1,0 +1,7 @@
+[bindings.kotlin]
+package_name = "dev.h82.plaud.host"
+cdylib_name = "plaud_host"
+
+[bindings.swift]
+module_name = "PlaudHost"
+ffi_module_name = "PlaudHostFFI"

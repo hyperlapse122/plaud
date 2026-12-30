@@ -1,0 +1,2 @@
+"NSBluetoothAlwaysUsageDescription" = "Plaud Note Pro에 연결할 때 Bluetooth를 사용합니다.";
+"NSLocalNetworkUsageDescription" = "예제 앱은 Plaud 테스트 브리지에 연결할 때 로컬 네트워크를 사용합니다.";

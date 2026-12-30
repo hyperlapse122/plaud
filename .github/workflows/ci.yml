@@ -1,17 +1,13 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
-
 permissions:
   contents: read
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
-
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -20,17 +16,57 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: pnpm/setup@v3
+      - run: rustup component add rustfmt clippy
+      - run: python3 scripts/public-check.py --history
+      - run: python3 tools/coverage.py --baseline
+      - run: python3 -m unittest discover -s scripts
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - name: Check CLI shutdown with an active SDK session
+        run: |
+          cargo build --locked -p plaud-emulator
+          PLAUD_BINARY="$PWD/target/debug/plaud" cargo test --locked -p plaud-sdk --test cross_bridge cli_sigterm_closes_authenticated_sdk_session -- --ignored
+      - name: Compare the committed Renode ROM with its source
+        run: python3 tools/rom.py --check
+      - run: python3 tools/check-sdk.py
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
         with:
-          cache: true
-          install: false
-      - run: pnpm install --frozen-lockfile
-        env:
-          VP_GIT_HOOKS: "0"
-      - run: pnpm public-check --history
-      - run: pnpm build:packages
-      - run: pnpm check
-      - run: pnpm test
-      - run: pnpm test:scripts
-      - run: node --test scripts/verification/journey.test.mjs
-      - run: pnpm build
+          persist-credentials: false
+      - name: Download from the mirror of Maven Central
+        run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v4
+      - name: Install the Android toolchain
+        run: |
+          sdkmanager 'ndk;29.0.14206865' 'platforms;android-36' 'build-tools;36.0.0'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+      - run: python3 tools/bindings.py host --debug
+      - run: python3 tools/bindings.py android --debug
+      - run: bash tools/check-android.sh
+      - name: Build the JVM guest test client
+        run: scripts/verification/renode/kotlin/build.sh
+  apple:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: brew install xcodegen
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      - run: python3 tools/bindings.py host --debug
+      - run: python3 tools/bindings.py apple --debug
+      - run: bash tools/check-apple.sh
+      - name: Exercise the hardware panel with a local model and an invalid file
+        run: |
+          cargo build --locked -p plaud-emulator
+          PLAUD_PANEL_INTEGRATION=1 xcrun swift test --package-path tools/HardwarePanel
+      - name: Build the Swift guest test client
+        run: xcrun swift build --package-path scripts/verification/renode/swift --scratch-path "$PWD/target/verification/renode/swift" -c release

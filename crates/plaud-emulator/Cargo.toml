@@ -1,0 +1,29 @@
+[package]
+name = "plaud-emulator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "plaud"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
+base64 = "0.22"
+futures-util = "0.3"
+getrandom = "0.4"
+if-addrs = "0.15"
+plaud-firmware = { path = "../plaud-firmware" }
+plaud-model = { path = "../plaud-model" }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+tokio = { version = "1", features = ["macros", "net", "rt", "signal", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+ureq = { version = "3.3", default-features = false, features = ["rustls"] }
+url = "2"
+
+[dev-dependencies]
+tungstenite = "0.29"
