@@ -37,6 +37,8 @@ jobs:
           android/gradlew -p android/consumer assembleDebug assembleDebugAndroidTest -PplaudRepository="$repository"
   kotlin-quickstart:
     runs-on: ubuntu-latest
+    # The page waits for a log line, so a crash of the app would never end the job.
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: read
