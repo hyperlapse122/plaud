@@ -2,7 +2,7 @@
 
 Plaud is an unofficial Rust SDK for the Plaud Note Pro, with Kotlin and Swift bindings. It connects over Bluetooth LE, controls recordings, streams live audio, and downloads and verifies local copies. Plaud does not endorse or support this project.
 
-**Draft for Note Pro protocol v20.** The [earlier physical tests](docs/verification-results.md) used V67585. With the [original update file](docs/firmware.md), the unmodified application boots in Renode on a board and chip ROM that we wrote. It draws its screens, records to a file and refuses a phone without a valid account signature. With an owner's account, the SDK records on it, downloads and deletes. Read what is [ours and what is not](docs/renode.md#v67585-board) and the [verification results](docs/verification.md).
+**Unreleased. For Note Pro protocol v20.** The [earlier physical tests](docs/verification-results.md) used V67585. With the [original update file](docs/firmware.md), the unmodified application boots in Renode on a board and chip ROM that we wrote. It draws its screens, records to a file and refuses a phone without a valid account signature. With an owner's account, the SDK records on it, downloads and deletes. Read what is [ours and what is not](docs/renode.md#v67585-board) and the [verification results](docs/verification.md).
 
 ## Start without a recorder
 
