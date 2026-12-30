@@ -609,12 +609,14 @@ fn unanswered_account_deadline_is_exact_and_can_be_disabled() {
 
 #[test]
 fn rejects_malformed_serials_at_construction() {
-    for serial in ["1", "881000000000000A", "88100000000000012"] {
+    for serial in ["1", "881000000000000G", "88100000000000012"] {
         assert!(Model::new(json!({"serial": serial})).is_err(), "{serial}");
     }
-    let device = Model::new(json!({"serial": "8810000000000001"})).unwrap();
-    let info = read_note_pro_advertisement(&device.advertisement()).unwrap();
-    assert_eq!(info.serial, "8810000000000001");
+    for serial in ["8810000000000001", "8810B0000000000F"] {
+        let device = Model::new(json!({"serial": serial})).unwrap();
+        let info = read_note_pro_advertisement(&device.advertisement()).unwrap();
+        assert_eq!(info.serial, serial);
+    }
 }
 
 #[test]

@@ -120,3 +120,19 @@ impl TestLink {
         })
     }
 }
+
+/// An Ogg Opus file with 20 ms packets. A recorder stores the packets without decoding them.
+pub fn opus_file(packets: &[[u8; 80]]) -> Vec<u8> {
+    let mut file = Vec::new();
+    let headers = [&b"OpusHead\x01\x01"[..], b"OpusTags"];
+    for packet in headers
+        .into_iter()
+        .chain(packets.iter().map(|packet| &packet[..]))
+    {
+        file.extend_from_slice(b"OggS\0");
+        file.resize(file.len() + 21, 0);
+        file.extend_from_slice(&[1, packet.len() as u8]);
+        file.extend_from_slice(packet);
+    }
+    file
+}

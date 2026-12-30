@@ -61,28 +61,46 @@
       "status": "PASS",
       "observations": [
         "External file, 7641888 bytes, SHA-256 3edbafceb83f395bd202a13530b3ebbac2f41da7b03b58db1ac6377a01a6569c",
-        "Independent instances with host-supplied vector handoff. Halted for 100 us, zero instructions and no copy at 0x00314000.",
-        "Bank 0 reset 0x02063001, PC at 100 us 0x02063014, RAM sample matched, 89486 instructions.",
-        "Bank 1 reset 0x02511001, PC at 100 us 0x02511014, RAM sample matched, 89486 instructions."
+        "First bank, unchanged application, replacement ROM and board of this repository."
       ]
     },
     {
       "feature": "Note Pro cold boot and recorder readiness",
       "environment": "firmware",
-      "status": "BLOCKED",
-      "reason": "Both V67585 application runs hit an unmapped instruction fetch at 0x0004D438. No verified on-chip ROM or complete board. The CLI exited 1 without a GATT listener."
+      "status": "PASS",
+      "observations": [
+        "The application advertised protocol v20, model 881, build 67585 and the provisioned serial number after a restart.",
+        "About 15 seconds from the command to the startup line."
+      ]
     },
     {
       "feature": "Note Pro peripherals and GATT",
       "environment": "firmware",
-      "status": "BLOCKED",
-      "reason": "No booted Note Pro execution context to supply responses."
+      "status": "PASS",
+      "observations": [
+        "Pairing code without an owner, home screen with one, charging mark, battery level from 80 to 12 percent.",
+        "Refused a malformed signature and a signature that Plaud did not make, then advertised again.",
+        "Running processor: a malformed signature ended the connection. Halted processor: no response to the same write for five seconds."
+      ]
+    },
+    {
+      "feature": "Note Pro recording with the button",
+      "environment": "firmware",
+      "status": "PASS",
+      "observations": [
+        "Long press, one vibration start, Ogg Opus file on the storage with the played packets, long press, stop."
+      ]
     },
     {
       "feature": "Note Pro recording, transfer and reconnect",
       "environment": "firmware",
-      "status": "BLOCKED",
-      "reason": "No firmware-backed session to drive either example app."
+      "status": "PASS",
+      "observations": [
+        "The Rust SDK signed in as an owner. The application verified the signature, exchanged keys and opened a session.",
+        "Start, live listening, pause, resume and stop from the SDK. Start and stop with the button, reported to the SDK.",
+        "Two recordings listed, one downloaded with the played packets, then deleted on the recorder.",
+        "New name, charging state and a second connection."
+      ]
     }
   ],
   "syntheticRevision": "d8bdbfb"

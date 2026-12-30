@@ -4,7 +4,7 @@ The migration is a draft. This record separates what ran on December 29–30, 20
 
 ## Reproduce the build without a device or account
 
-Use the [build prerequisites](build.md) and a clean checkout. The tests create their own keys, model recordings and temporary folders. No manufacturer file is required.
+Use the [build prerequisites](build.md) and a clean checkout. The tests create their own keys, model recordings and temporary folders. These commands need no manufacturer file. The [checks of the V67585 application](firmware.md#acceptance-checks) need one.
 
 ```sh
 cargo fmt --all --check
@@ -45,16 +45,16 @@ xcrun swift test --package-path "$scratch/apple/HostTesting"
 | Environment | Result | Observed evidence |
 | --- | --- | --- |
 | Original checkout | Passed on the pinned revision | 236 package and example cases, 17 repository tooling cases and two verification cases. [Initial failures and setup](verification-results.md). |
-| Rust | Passed in an isolated branch checkout | Formatting, Clippy with warnings denied, 150 ordinary tests and dependency isolation. Seven opt-in Rust tests ran separately. These include two temporary-volume tests, CLI shutdown, three synthetic Renode tests and one check of the manufacturer's startup failure. |
+| Rust | Passed in an isolated branch checkout | Formatting, Clippy with warnings denied, 160 ordinary tests and dependency isolation. Eleven opt-in tests ran separately on Linux: CLI shutdown, three synthetic Renode tests with the Kotlin/JVM client, six checks of the V67585 application and the test with an owner's account. Two temporary-volume tests ran earlier on macOS. |
 | Rust model and host | Passed | CLI, HTTP, SSE, WebSocket, authenticated controls and model state. The explicit SIGTERM test observed a closed active session. The archived browser client also completed the handshake, recorded, paused, resumed, stopped, decrypted a seven-second recording, received three one-second live batches and observed termination on stop. This one-time compatibility check used the archived client outside the checkout. |
 | Renode 1.17.1 | Passed for a synthetic program | The GPIO test reached PC 0x106 twice. The separate UART test reached PC 0x110. All four native clients exchanged randomized bytes with a running CPU. Halting the CPU stopped UART output and GPIO changes. [Commands and observed frames](renode.md). |
-| Manufacturer execution | Partial startup, boot blocked | The [local V67585 OTA](firmware.md#observed-release-and-integrity) loaded in two instances. Both applications reached 10,000 instructions, changed RAM and stopped after 89,486 instructions with a missing fetch at `0x0004D438`. [Trace and reproduction](renode.md#v67585-application-startup). Neither produced a device response. |
+| V67585 application | Passed | The [local V67585 OTA](firmware.md#observed-release-and-integrity) boots on [our board](renode.md#v67585-board), draws its display, answers the button and charger, stores a recording and advertises. It checks the signature of a phone and closes the connection of the test account. The Android app and the Rust SDK both observed this. [All checks](firmware.md#acceptance-checks). With an owner's account, the SDK also recorded, paused, listened live, listed, downloaded and deleted recordings and reconnected. A 440 Hz tone that we played to the board came back from the download at the same pitch and level. |
 | Hardware panel | Passed for model control and diagnostic reporting | Seven Swift tests with both opt-ins. Controlled an isolated Rust server, tested authentication and redirect refusal, rejected an unsupported file and reported both V67585 stops. Rendered the SwiftUI model view during a paused recording with one highlight and two haptic pulses. |
-| Kotlin/JVM | Passed | Seventeen Robolectric adapter tests, two app unit tests, one host SDK JUnit test and one independent Maven consumer test. Host instances had separate tokens, status and events. |
+| Kotlin/JVM | Passed | Seventeen Robolectric adapter tests, three app unit tests, one host SDK JUnit test and one independent Maven consumer test. Host instances had separate tokens, status and events. |
 | macOS Swift | Passed | Five public SDK tests and two host tests. The independent consumer ran from the extracted archive with just system tools on PATH, and both host tests passed there. |
 | Android Emulator | Passed with synthetic accounts and model transport | Pixel 8, API 37. Eleven app tests, three recorder integration tests and one independent consumer passed. A fourth recorder test used the separate Renode UART run. Four ARM64 libraries passed the alignment check. |
-| iOS Simulator | Passed with synthetic accounts and model transport | iPhone 17 Pro, iOS 27.3. Thirteen app and SDK tests passed, one UART test skipped in the ordinary run and passed separately. One XCUITest passed. Eight screens have XCUITest captures and the device picker has a hosted SwiftUI capture. |
-| Physical Note Pro | Not tested | [Issue 16](https://github.com/hyperlapse122/plaud/issues/16) covers hardware BLE validation. No owner login, registration, update, deletion or physical recording was performed. |
+| iOS Simulator | Passed with synthetic accounts and model transport | iPhone 17 Pro, iOS 27.3. Seventeen app and SDK tests passed on December 30 after the last iOS changes. The UART test was skipped in that run and passed separately before. One XCUITest passed. Eight screens have XCUITest captures and the device picker has a hosted SwiftUI capture. |
+| Physical Note Pro | Not tested | [Issue 16](https://github.com/hyperlapse122/plaud/issues/16) covers hardware BLE validation. No registration, update, deletion or physical recording was performed. |
 
 The isolated checkout also passed 17 Python tests. The debug package scan inspected 476 entries in seven archives plus Maven metadata. Both platform builds used locally generated bindings. The Swift consumer and both host tests also ran from the extracted ZIP with only system tools on PATH. The session expiry and file conflict tests used synthetic input.
 
@@ -66,10 +66,10 @@ cargo test --locked -p plaud-library --test library disk_images -- --ignored
 # Build the CLI first. Uses a fresh model and an invalid input file.
 PLAUD_PANEL_INTEGRATION=1 xcrun swift test --package-path tools/HardwarePanel
 # Separate external-file test. Follow the firmware guide and set the local path first.
-cargo test --locked -p plaud-firmware v67585_reaches -- --ignored --nocapture
+cargo test --locked -p plaud-firmware --test note_pro -- --ignored
 ```
 
-The volume tests exercise a full disk during replacement and a case-only rename on both case-sensitive and case-insensitive filesystems. The V67585 test passes only when it reproduces the known stop. It cannot satisfy the boot requirement.
+The volume tests exercise a full disk during replacement and a case-only rename on both case-sensitive and case-insensitive filesystems. The V67585 tests boot the application from the local file.
 
 Source builds used stable Rust, UniFFI 0.33.0, the four Android ABIs, arm64 iOS device, arm64 and x86_64 iOS simulator, and arm64 and x86_64 macOS libraries. The host ran on Apple silicon. Intel execution, distribution signing, optimized release packages and remote publication were not exercised. The standalone Android debug consumer initially exhausted Gradle's default 512 MiB buffer budget with four ABIs. Giving that project the same 3 GiB heap as the main app allowed the full build to finish.
 
@@ -109,8 +109,13 @@ The iOS tests also updated and removed an isolated Keychain item, decoded downlo
 
 Use `python3 scripts/verification/matrix.py docs/migration/renode.json .verification/alignment.json` or pass several result files in chronological order. The script writes `.verification/matrix.json` and `.verification/matrix.md`. A result includes environment, feature, status and evidence or a blocking reason. Use `synthetic` for the CPU probe, `model` for protocol simulation and `firmware` only for the manufacturer run. A pass requires evidence. Changed verdicts keep their predecessor. Missing combinations remain untested. Use `--historical` to keep prior runs in different columns. See the [phone](../skills/verify/SKILL.md), [protocol](../skills/verify-protocol/SKILL.md) and [physical](../skills/verify-ble/SKILL.md) guides.
 
-## What still blocks review
+## What has no evidence yet
 
-Follow the [firmware guide](firmware.md) and [Renode procedure](renode.md). Missing, empty and unsupported files stop with guidance. V67585 reaches application startup. No verified executable ROM, complete board or peripheral trace is available. This PR still requires cold boot, a manufacturer-driven bridge, recording, file transfer, restart and CPU-halt checks with both native apps.
+Nothing in the plan of this PR is open. These parts have no evidence yet:
 
-The [case ledger](migration/tests.tsv) has no unassigned cases. Real system permission dialogs, actual owner sign-in, external share targets and exhaustive lifecycle and localization behavior remain outside the synthetic evidence above. [Issue 16](https://github.com/hyperlapse122/plaud/issues/16) covers physical BLE only. Keep this PR in Draft until all non-physical acceptance checks pass.
+- **Example apps with the V67585 application.** The SDK that both apps use passed with an owner's account. The apps themselves reached the application only with the test account, which it refuses.
+- **Board limits.** The audio processors, Wi-Fi, Find My and radio timing [are not emulated](renode.md#limits).
+- **Physical recorder.** [Issue 16](https://github.com/hyperlapse122/plaud/issues/16) covers Bluetooth against a real Note Pro.
+- **System behavior.** Real permission dialogs, external share targets and exhaustive lifecycle and localization behavior remain outside the evidence above.
+
+The [case ledger](migration/tests.tsv) has no unassigned cases.

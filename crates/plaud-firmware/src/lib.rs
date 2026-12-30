@@ -3,14 +3,19 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Read};
 use std::path::Path;
 
+mod link;
+mod recorder;
 mod renode;
+mod sound;
+
+pub use recorder::{Options, Recorder, Screen};
 
 struct ImageFingerprint {
     bytes: u64,
     sha256: String,
 }
 
-// The V67585 fingerprint gates a bounded application startup experiment. See docs/firmware.md for provenance.
+// The V67585 fingerprint selects the board that can run the file. See docs/firmware.md for provenance.
 const OBSERVED_181: (u64, &str) = (
     7_641_888,
     "3edbafceb83f395bd202a13530b3ebbac2f41da7b03b58db1ac6377a01a6569c",
@@ -32,12 +37,9 @@ impl ImageFingerprint {
     }
 }
 
-/// Runs an identified Note Pro image locally. An incomplete boot returns an error.
-pub fn run(path: &Path) -> Result<(), String> {
+fn check(path: &Path) -> Result<(), String> {
     let reason = match fingerprint(path) {
-        Ok(image) if (image.bytes, image.sha256.as_str()) == OBSERVED_181 => {
-            return renode::note_pro::run(path).map_err(|e| format!("{e} See docs/firmware.md."));
-        }
+        Ok(image) if (image.bytes, image.sha256.as_str()) == OBSERVED_181 => return Ok(()),
         Ok(image) => {
             format!(
                 "Unverified Plaud firmware file {path:?} ({} bytes, SHA-256 {}). {}",

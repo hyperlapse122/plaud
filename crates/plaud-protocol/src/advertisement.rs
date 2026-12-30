@@ -49,8 +49,15 @@ pub fn read_note_pro_advertisement(data: &[u8]) -> Option<NoteProAdvertisement> 
 pub fn encode_note_pro_advertisement(
     device: &NoteProAdvertisement,
 ) -> Result<[u8; ADVERTISEMENT_SIZE], Error> {
-    if device.serial.len() != 16 || !device.serial.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(Error::InvalidInput("A serial number has 16 digits".into()));
+    if device.serial.len() != 16
+        || !device
+            .serial
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'A'..=b'F'))
+    {
+        return Err(Error::InvalidInput(
+            "A serial number has 16 hexadecimal digits".into(),
+        ));
     }
     if device.version_code > 0xff_ffff {
         return Err(Error::InvalidInput(
@@ -66,7 +73,7 @@ pub fn encode_note_pro_advertisement(
     data[10] = 8;
     for (index, byte) in data[11..19].iter_mut().enumerate() {
         let pair = &device.serial[index * 2..][..2];
-        *byte = u8::from_str_radix(pair, 16).expect("validated decimal digits");
+        *byte = u8::from_str_radix(pair, 16).expect("validated digits");
     }
     data[19] = 0x44;
     data[20..22].copy_from_slice(&device.protocol_version.to_le_bytes());

@@ -5,7 +5,7 @@ use std::{
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
         atomic::{AtomicU64, Ordering},
-        mpsc::{self, Receiver},
+        mpsc::{self, Receiver, RecvTimeoutError},
     },
     thread,
     time::Duration,
@@ -17,19 +17,16 @@ mod probe;
 
 static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
-/// Board definitions and file digests are compiled in. No monitor scripts come from the user.
+/// The only file that a board accepts. Board definitions and digests are compiled in.
 pub(crate) struct Profile {
     pub bytes: u64,
     pub sha256: &'static str,
-    board: &'static str,
-    #[cfg(test)]
-    load_address: u32,
 }
 
-struct RunDirectory(PathBuf);
+pub(crate) struct RunDirectory(pub(crate) PathBuf);
 
 impl RunDirectory {
-    fn new() -> Result<Self, String> {
+    pub(crate) fn new() -> Result<Self, String> {
         for _ in 0..100 {
             let index = NEXT_DIRECTORY.fetch_add(1, Ordering::Relaxed);
             let path =
@@ -58,29 +55,18 @@ impl Drop for RunDirectory {
     }
 }
 
-struct Runtime {
+pub(crate) struct Runtime {
     process: Child,
     input: ChildStdin,
     output: Receiver<String>,
     serial: u64,
-    _directory: RunDirectory,
+    directory: RunDirectory,
 }
 
 impl Runtime {
-    #[cfg(test)]
-    fn start(input: &Path, expected: &Profile) -> Result<Self, String> {
-        let mut runtime = Self::prepare(input, expected)?;
-        runtime.command(&format!(
-            "sysbus LoadBinary @firmware.bin 0x{:X}",
-            expected.load_address
-        ))?;
-        Ok(runtime)
-    }
-
-    fn prepare(input: &Path, expected: &Profile) -> Result<Self, String> {
+    /// Checks and stages the file, then starts Renode without a machine.
+    fn launch(input: &Path, expected: &Profile) -> Result<Self, String> {
         let directory = RunDirectory::new()?;
-        fs::write(directory.0.join("board.repl"), expected.board)
-            .map_err(|error| format!("Could not prepare the board. {error}"))?;
         let copy = directory.0.join("firmware.bin");
         let mut options = OpenOptions::new();
         options.read(true);
@@ -112,6 +98,9 @@ impl Runtime {
         let mut process = Command::new("renode")
             .args(["--console", "--disable-gui", "--plain"])
             .current_dir(&directory.0)
+            // Renode leaves files behind when it stops, so they go away with the directory.
+            .env("TMPDIR", &directory.0)
+            .env("TEMP", &directory.0)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -138,32 +127,54 @@ impl Runtime {
             });
         }
         drop(sender);
-        let mut runtime = Self {
+        Ok(Self {
             process,
             input,
             output,
             serial: 0,
-            _directory: directory,
-        };
-        runtime.command("mach create")?;
-        runtime.command("machine LoadPlatformDescription @board.repl")?;
-        Ok(runtime)
+            directory,
+        })
     }
 
-    fn command(&mut self, command: &str) -> Result<Vec<String>, String> {
+    /// Writes a file that the monitor can load by its name.
+    fn stage(&self, name: &str, contents: &[u8]) -> Result<(), String> {
+        fs::write(self.directory.0.join(name), contents)
+            .map_err(|error| format!("Could not prepare {name}. {error}"))
+    }
+
+    fn create_machine(&mut self, board: &str) -> Result<(), String> {
+        self.stage("board.repl", board.as_bytes())?;
+        self.command("mach create")?;
+        self.command("machine LoadPlatformDescription @board.repl")?;
+        Ok(())
+    }
+
+    pub(crate) fn command(&mut self, command: &str) -> Result<Vec<String>, String> {
+        self.command_within(command, Duration::from_secs(15))
+    }
+
+    fn command_within(&mut self, command: &str, limit: Duration) -> Result<Vec<String>, String> {
         self.serial += 1;
         let marker = format!("PLAUD_RENODE_COMMAND_{}", self.serial);
         writeln!(self.input, "{command}\necho \"{marker}\"")
             .and_then(|_| self.input.flush())
             .map_err(|error| format!("Could not send a command to Renode. {error}"))?;
-        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        let deadline = std::time::Instant::now() + limit;
         let mut lines = Vec::new();
         loop {
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             let line = self
                 .output
                 .recv_timeout(remaining)
-                .map_err(|_| "Renode did not complete its command within 15 seconds.".to_owned())?;
+                .map_err(|error| match error {
+                    RecvTimeoutError::Timeout => format!(
+                        "Renode did not complete its command within {} seconds.",
+                        limit.as_secs()
+                    ),
+                    RecvTimeoutError::Disconnected => {
+                        format!("Renode stopped. {}", lines.join(" "))
+                    }
+                })?;
             if line.trim() == marker {
                 break;
             }
@@ -172,9 +183,10 @@ impl Runtime {
             }
             lines.push(line);
         }
+        const FAILURES: [&str; 3] = ["There was an error", "[ERROR]", "No such command or device"];
         if lines
             .iter()
-            .any(|line| line.contains("There was an error") || line.contains("[ERROR]"))
+            .any(|line| FAILURES.iter().any(|failure| line.contains(failure)))
         {
             return Err(format!(
                 "Renode rejected its board or command. {}",
@@ -184,7 +196,7 @@ impl Runtime {
         Ok(lines)
     }
 
-    fn stop(&mut self) {
+    pub(crate) fn stop(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
     }
@@ -200,6 +212,13 @@ impl Drop for Runtime {
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
+
+    pub(super) fn start(input: &Path, expected: &Profile, board: &str) -> Result<Runtime, String> {
+        let mut runtime = Runtime::launch(input, expected)?;
+        runtime.create_machine(board)?;
+        runtime.command("sysbus LoadBinary @firmware.bin 0x0")?;
+        Ok(runtime)
+    }
 
     const BOARD: &str = r#"nvic: IRQControllers.NVIC @ sysbus 0xE000E000
     -> cpu@0
@@ -221,10 +240,8 @@ gpio0: GPIOPort.NRF52840_GPIO @ sysbus 0x50000500
         let profile = Profile {
             bytes: 7,
             sha256: "not-the-file-digest",
-            board: BOARD,
-            load_address: 0,
         };
-        match Runtime::start(&file, &profile) {
+        match start(&file, &profile, BOARD) {
             Ok(_) => panic!("A changed file was accepted"),
             Err(error) => assert!(error.contains("changed while it was being prepared")),
         }
@@ -251,11 +268,9 @@ gpio0: GPIOPort.NRF52840_GPIO @ sysbus 0x50000500
         let profile = Profile {
             bytes: bytes.len() as u64,
             sha256: digest,
-            board: BOARD,
-            load_address: 0,
         };
         for _ in 0..2 {
-            let mut runtime = Runtime::start(&file, &profile).unwrap();
+            let mut runtime = start(&file, &profile, BOARD).unwrap();
             let before = runtime
                 .command("sysbus ReadDoubleWord 0x50000514")
                 .unwrap()
@@ -269,19 +284,13 @@ gpio0: GPIOPort.NRF52840_GPIO @ sysbus 0x50000500
             assert!(after.contains("0x0000002A"), "{after}");
             let pc = runtime.command("cpu PC").unwrap().join("\n");
             assert!(pc.contains("0x106"), "{pc}");
-            let directory = runtime._directory.0.clone();
+            let directory = runtime.directory.0.clone();
             runtime.stop();
             drop(runtime);
             assert!(!directory.exists());
         }
 
-        match Runtime::start(
-            &file,
-            &Profile {
-                board: "bad: Bogus.Bad @ sysbus 0",
-                ..profile
-            },
-        ) {
+        match start(&file, &profile, "bad: Bogus.Bad @ sysbus 0") {
             Ok(_) => panic!("An invalid board was accepted"),
             Err(error) => assert!(error.contains("Renode rejected"), "{error}"),
         }

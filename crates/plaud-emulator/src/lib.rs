@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod firmware;
 mod gatt;
 mod guest;
 pub use guest::{GuestConnection, GuestListener};
@@ -15,6 +16,7 @@ use std::{
 };
 
 use axum::Router;
+use plaud_firmware::Recorder;
 use plaud_model::Model;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -52,12 +54,7 @@ impl State {
     }
 
     fn status(&self) -> Value {
-        self.device
-            .lock()
-            .unwrap()
-            .backend
-            .model()
-            .map_or(Value::Null, Model::status)
+        self.device.lock().unwrap().backend.status()
     }
 
     fn events(&self, since: u64) -> Vec<Value> {
@@ -70,7 +67,7 @@ impl State {
     }
 }
 
-/// An authenticated WebSocket server backed by a model or an external runtime.
+/// An authenticated WebSocket server backed by a model, a running application, or an external runtime.
 pub struct Server {
     state: Arc<State>,
     addr: SocketAddrV4,
@@ -102,8 +99,8 @@ impl Server {
             .transpose()?
             .unwrap_or(false);
         let token = match options.remove("token") {
-            Some(Value::String(token)) if token.encode_utf16().count() >= 8 => token,
-            Some(_) => return Err("the token needs 8 characters at least".into()),
+            Some(Value::String(token)) => token,
+            Some(_) => return Err("the token must be text".into()),
             None => random_token()?,
         };
 
@@ -114,12 +111,26 @@ impl Server {
         Self::listen(Backend::Model(Box::new(model)), port, lan, token)
     }
 
+    /// Serves the radio, the display and the hardware controls of a booted recorder.
+    pub fn firmware(
+        recorder: Recorder,
+        port: Option<u16>,
+        lan: bool,
+        token: Option<String>,
+    ) -> Result<Self, String> {
+        let token = token.map_or_else(random_token, Ok)?;
+        Self::listen(Backend::Firmware(Box::new(recorder)), port, lan, token)
+    }
+
     fn listen(
         backend: Backend,
         port: Option<u16>,
         lan: bool,
         token: String,
     ) -> Result<Self, String> {
+        if token.encode_utf16().count() < 8 {
+            return Err("the token needs 8 characters at least".into());
+        }
         let (events, _) = watch::channel(0);
         let (stop, shutdown) = watch::channel(false);
         let state = Arc::new(State {
@@ -180,7 +191,7 @@ impl Server {
 
     pub fn execute(&self, method: &str, params: Value) -> Result<Value, String> {
         self.state
-            .update(|device| device.backend.model_mut()?.execute(method, params))
+            .update(|device| device.backend.execute(method, params))
     }
 
     pub fn close(&self) {

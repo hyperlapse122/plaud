@@ -2,6 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use plaud_firmware::Recorder;
 use plaud_model::Model;
 use serde_json::{json, Value};
 use tokio::{
@@ -10,7 +11,7 @@ use tokio::{
 };
 
 use crate::{
-    stopped,
+    firmware, stopped,
     wire::{
         self, Characteristic, Request, WireError, ATT_HEADER_SIZE, DEVICE_ID, MIN_MTU, NOTIFY,
         SERVICE, WRITE,
@@ -50,20 +51,42 @@ struct Connection {
 pub(crate) enum Backend {
     Model(Box<Model>),
     Guest(crate::guest::Port),
+    Firmware(Box<Recorder>),
 }
 
 impl Backend {
     pub fn model(&self) -> Option<&Model> {
         match self {
             Self::Model(model) => Some(model),
-            Self::Guest(_) => None,
+            Self::Guest(_) | Self::Firmware(_) => None,
         }
     }
 
-    pub fn model_mut(&mut self) -> Result<&mut Model, String> {
+    /// Whether the HTTP interface can show and control this device.
+    pub fn has_controls(&self) -> bool {
+        !matches!(self, Self::Guest(_))
+    }
+
+    pub fn status(&self) -> Value {
         match self {
-            Self::Model(model) => Ok(model),
+            Self::Model(model) => model.status(),
+            Self::Guest(_) => Value::Null,
+            Self::Firmware(recorder) => firmware::status(recorder),
+        }
+    }
+
+    pub fn execute(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        match self {
+            Self::Model(model) => model.execute(method, params),
             Self::Guest(_) => Err("model controls are unavailable for a guest".into()),
+            Self::Firmware(recorder) => firmware::execute(recorder, method, &params),
+        }
+    }
+
+    pub fn screen(&self) -> Option<Vec<u8>> {
+        match self {
+            Self::Firmware(recorder) => recorder.screen().map(|screen| firmware::bitmap(&screen)),
+            Self::Model(_) | Self::Guest(_) => None,
         }
     }
 
@@ -71,6 +94,7 @@ impl Backend {
         match self {
             Self::Model(model) => model.connected(),
             Self::Guest(port) => port.connected(),
+            Self::Firmware(recorder) => recorder.connected(),
         }
     }
 
@@ -78,6 +102,7 @@ impl Backend {
         match self {
             Self::Model(model) => model.connect(),
             Self::Guest(port) => port.connect(),
+            Self::Firmware(recorder) => recorder.connect(),
         }
     }
 
@@ -86,6 +111,45 @@ impl Backend {
             Self::Model(model) if lost => model.drop_link(),
             Self::Model(model) => model.disconnect(),
             Self::Guest(port) => port.disconnect(),
+            Self::Firmware(recorder) => recorder.disconnect(),
+        }
+    }
+
+    fn set_mtu(&mut self, mtu: usize) -> Result<(), String> {
+        match self {
+            Self::Firmware(recorder) => recorder.set_mtu(mtu as u16),
+            Self::Model(_) | Self::Guest(_) => Ok(()),
+        }
+    }
+
+    fn subscribe(&mut self, enabled: bool) -> Result<(), String> {
+        match self {
+            Self::Firmware(recorder) => recorder.subscribe(enabled),
+            Self::Model(_) | Self::Guest(_) => Ok(()),
+        }
+    }
+
+    fn write(&mut self, data: Vec<u8>) -> Result<(), String> {
+        match self {
+            Self::Model(model) => model.write(&data),
+            Self::Guest(port) => port.write(data),
+            Self::Firmware(recorder) => recorder.write(&data),
+        }
+    }
+
+    fn drain(&mut self) -> Vec<Vec<u8>> {
+        match self {
+            Self::Model(model) => model.drain(),
+            Self::Guest(port) => port.drain(),
+            Self::Firmware(recorder) => recorder.notifications(),
+        }
+    }
+
+    fn advertisement(&self) -> Vec<u8> {
+        match self {
+            Self::Model(model) => model.advertisement(),
+            Self::Guest(_) => Vec::new(),
+            Self::Firmware(recorder) => recorder.advertisement().unwrap_or_default(),
         }
     }
 }
@@ -107,10 +171,12 @@ impl Device {
 
     // Drain the model even with no subscriber so deadlines and event history keep advancing.
     pub fn drain(&mut self, last_event: u64) -> u64 {
-        let packets = match &mut self.backend {
-            Backend::Model(model) => model.drain(),
-            Backend::Guest(port) => port.drain(),
-        };
+        let mut packets = self.backend.drain();
+        let ended = !self.backend.connected();
+        if ended {
+            // A packet can arrive with the end of the connection, after the first call.
+            packets.extend(self.backend.drain());
+        }
         if let Some(connection) = &self.connection {
             if connection.subscribed {
                 let mut notifications = Vec::with_capacity(packets.len());
@@ -138,7 +204,7 @@ impl Device {
             .backend
             .model()
             .map_or_else(Vec::new, |model| model.events(last_event));
-        if !self.backend.connected() {
+        if ended {
             if let Some(connection) = self.connection.take() {
                 let reason = events
                     .iter()
@@ -160,7 +226,7 @@ impl Device {
     }
 
     fn advertisement(&self) -> Option<Value> {
-        let data = self.backend.model()?.advertisement();
+        let data = self.backend.advertisement();
         (!data.is_empty()).then(|| {
             json!({
                 "type": "advertisement",
@@ -230,12 +296,14 @@ impl Device {
             }
             Request::Mtu(id, mtu) => {
                 self.connection_for(phone, id)?.mtu = mtu;
+                self.backend.set_mtu(mtu).map_err(failed)?;
                 response["mtu"] = json!(mtu);
             }
             Request::Subscribe(id, characteristic, enabled) => {
                 let connection = self.connection_for(phone, id)?;
                 require_characteristic(characteristic, NOTIFY)?;
                 connection.subscribed = enabled;
+                self.backend.subscribe(enabled).map_err(failed)?;
             }
             Request::Write(id, characteristic, data) => {
                 let connection = self.connection_for(phone, id)?;
@@ -250,11 +318,7 @@ impl Device {
                         ),
                     ));
                 }
-                match &mut self.backend {
-                    Backend::Model(model) => model.write(&data),
-                    Backend::Guest(port) => port.write(data),
-                }
-                .map_err(|_| WireError::new("internal", "the emulator failed"))?;
+                self.backend.write(data).map_err(failed)?;
             }
         }
         Ok(())
@@ -268,6 +332,10 @@ impl Device {
                 WireError::new("stale_connection", "the connection does not exist any more")
             })
     }
+}
+
+fn failed(_: String) -> WireError {
+    WireError::new("internal", "the emulator failed")
 }
 
 fn require_characteristic(

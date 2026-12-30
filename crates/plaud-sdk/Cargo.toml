@@ -23,3 +23,5 @@ aws-lc-rs = "1.17"
 tempfile = "3"
 plaud-testing = { path = "../plaud-testing" }
 plaud-host = { path = "../plaud-host" }
+plaud-emulator = { path = "../plaud-emulator" }
+plaud-firmware = { path = "../plaud-firmware" }

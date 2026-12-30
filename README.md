@@ -2,7 +2,7 @@
 
 Plaud is an unofficial Rust SDK for the Plaud Note Pro, with Kotlin and Swift bindings. It connects over Bluetooth LE, controls recordings, streams live audio, and downloads and verifies local copies. Plaud does not endorse or support this project.
 
-**Draft for Note Pro protocol v20.** The [earlier physical tests](docs/verification-results.md) used V67585. With the [original update file](docs/firmware.md), Renode runs the application startup code in each bank. Both runs stop at an unmapped instruction fetch at `0x0004D438`. The recorder has yet to boot or answer a native app. See the [startup trace](docs/renode.md#v67585-application-startup) and [verification results](docs/verification.md).
+**Draft for Note Pro protocol v20.** The [earlier physical tests](docs/verification-results.md) used V67585. With the [original update file](docs/firmware.md), the unmodified application boots in Renode on a board and chip ROM that we wrote. It draws its screens, records to a file and refuses a phone without a valid account signature. With an owner's account, the SDK records on it, downloads and deletes. Read what is [ours and what is not](docs/renode.md#v67585-board) and the [verification results](docs/verification.md).
 
 ## Start without a recorder
 
@@ -15,7 +15,7 @@ cargo run --locked -p plaud-emulator -- serve --port 0
 
 The second command starts an isolated model and prints the connection details. Keep the temporary token private. Stop with Ctrl+C. The [emulator guide](docs/emulator.md) covers the CLI, authenticated HTTP, events and WebSocket protocol. An app can also run the model in its own process.
 
-On macOS, run `xcrun swift run --package-path tools/HardwarePanel` in a second terminal. The [hardware panel](tools/HardwarePanel/README.md) lets you press Record, mark highlights, wake the display and change power inputs on the model. Its Firmware tab runs the local image and reports the actual Renode checkpoints. The two tabs have separate data sources.
+On macOS, run `xcrun swift run --package-path tools/HardwarePanel` in a second terminal. The [hardware panel](tools/HardwarePanel/README.md) lets you press Record, mark highlights, wake the display and change power inputs on the model. Its Firmware tab boots a local file and shows the picture of the application. The two tabs have separate recorders.
 
 ## Build or consume a package
 

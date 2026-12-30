@@ -1,9 +1,11 @@
-use plaud_firmware::run;
+use plaud_firmware::Recorder;
 use std::fs;
 use std::path::Path;
 
 fn failure(path: &Path) -> String {
-    let error = run(path).expect_err("firmware must be rejected");
+    let error = Recorder::boot(path, Default::default())
+        .err()
+        .expect("firmware must be rejected");
     assert!(error.contains("docs/firmware.md"), "{error}");
     error
 }

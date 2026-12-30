@@ -10,8 +10,8 @@
 | [plaud-sdk](../crates/plaud-sdk) | Client identity, session, recorder transitions, downloads and UniFFI exports | Production entry point. No host or test crates in the normal dependency tree. |
 | [Android](../android/sdk) and [Apple](../apple/Sources/Plaud) | BLE availability, discovery, MTU, subscriptions, native GATT callbacks | The app owns permission prompts, Keystore or Keychain, playback, sharing and lifecycle. |
 | [plaud-model](../crates/plaud-model) | Stateful device behavior, synthetic recordings, clock and [hardware feedback](hardware-model.md) | Tests and explicit simulation mode only. |
-| [plaud-emulator](../crates/plaud-emulator) | CLI, HTTP, SSE, WebSocket GATT and model lifecycle | The serve command always runs the model. The [guest bridge](renode.md) shares GATT transport code and accepts output only from its own runtime session. |
-| [plaud-firmware](../crates/plaud-firmware) | Local file checks and isolated Renode process control | Only the exact [V67585 update](firmware.md) selects a [startup board](renode.md#v67585-application-startup). An incomplete startup never exposes a device session. |
+| [plaud-emulator](../crates/plaud-emulator) | CLI, HTTP, SSE, WebSocket GATT and model lifecycle | The serve command runs the model, and the firmware command serves a board from `plaud-firmware`. The [guest bridge](renode.md) shares GATT transport code and accepts output only from its own runtime session. |
+| [plaud-firmware](../crates/plaud-firmware) | Local file checks, isolated Renode process control, the V67585 board and its replacement ROM | Only the exact [V67585 update](firmware.md) selects the [board](renode.md#v67585-board). A failed boot never exposes a device session. |
 | [plaud-host](../crates/plaud-host) and [plaud-testing](../crates/plaud-testing) | Direct JVM and macOS host control, mobile links and HTTP controls | Tests use a different package from the public client. |
 | [plaud-bindgen](../crates/bindgen) | Kotlin and Swift source generation | UniFFI 0.33.0 is pinned once for runtime and generator. [Build guide](build.md). |
 

@@ -1,6 +1,6 @@
 # Plaud Note Pro firmware
 
-An account-authorized update query for model 881 returned a **V67585 (V1.8.1) full OTA package** on December 30, 2026. The [manual download and hashes](#obtain-the-update-outside-this-project) identify the external input. [Renode](renode.md#v67585-application-startup) executes the manufacturer's application startup code from both banks. Neither reaches a running recorder. [Plaud's consumer guide](https://support.plaud.ai/hc/en-us/articles/50962920243737-How-do-I-update-the-firmware-for-my-Plaud-Note-Pro) covers installation on a connected recorder.
+An account-authorized update query for model 881 returned a **V67585 (V1.8.1) full OTA package** on December 30, 2026. The [manual download and hashes](#obtain-the-update-outside-this-project) identify the external input. [Renode](renode.md#v67585-board) boots its application on a board that we wrote, with a replacement for the ROM of the chip. [Plaud's consumer guide](https://support.plaud.ai/hc/en-us/articles/50962920243737-How-do-I-update-the-firmware-for-my-Plaud-Note-Pro) covers installation on a connected recorder.
 
 ## Find the installed version and official update
 
@@ -20,7 +20,7 @@ Plaud's [version display code](https://github.com/Plaud-AI/plaud-sdk-public/blob
 
 ## Distribution and authorization
 
-The [Plaud Embedded overview](https://docs.plaud.ai/plaud-embedded/overview) describes a partner integration and currently says enrollment is closed. Its [iOS OTA reference](https://docs.plaud.ai/plaud-embedded/ios-sdk) documents update metadata and pushing a local package to a recorder. The [Android OTA reference](https://docs.plaud.ai/plaud-embedded/android-sdk#firmware-update-ota) separates the version query, the download with an MD5 check and the installation. Approved integrations can receive a local file in the download callback. This is an update package for the connected recorder. Its bootability as a standalone image is unknown. Plaud warns that installing the update erases recordings. The [Android sample](https://github.com/Plaud-AI/plaud-sdk-public/blob/bdd0f1fe74547b8bb5ea1ff88e8ea3faab06a405/android/app/src/main/java/com/plaud/template/managers/DeviceManager.kt#L539-L577) checks for updates for a connected device. These pages do not grant an offline emulation license or specify how to boot this OTA on a virtual board. [Section 2.3 of the commercial terms](https://dev.plaud.ai/commercial-terms-of-service) restricts use of the partner SDK with other hardware. This project uses no partner binaries or credentials.
+The [Plaud Embedded overview](https://docs.plaud.ai/plaud-embedded/overview) describes a partner integration and currently says enrollment is closed. Its [iOS OTA reference](https://docs.plaud.ai/plaud-embedded/ios-sdk) documents update metadata and pushing a local package to a recorder. The [Android OTA reference](https://docs.plaud.ai/plaud-embedded/android-sdk#firmware-update-ota) separates the version query, the download with an MD5 check and the installation. Approved integrations can receive a local file in the download callback. This is an update package for the connected recorder. It contains no reset ROM. Plaud warns that installing the update erases recordings. The [Android sample](https://github.com/Plaud-AI/plaud-sdk-public/blob/bdd0f1fe74547b8bb5ea1ff88e8ea3faab06a405/android/app/src/main/java/com/plaud/template/managers/DeviceManager.kt#L539-L577) checks for updates for a connected device. These pages do not grant an offline emulation license or specify how to boot this OTA on a virtual board. [Section 2.3 of the commercial terms](https://dev.plaud.ai/commercial-terms-of-service) restricts use of the partner SDK with other hardware. This project uses no partner binaries or credentials.
 
 [Plaud Desktop downloads](https://support.plaud.ai/hc/en-us/articles/64176337794073-Download-and-install-Plaud-Desktop) install the desktop app. The [Note Pro transfer guide](https://support.plaud.ai/hc/en-us/articles/50947269502105-Transfer-files) covers recordings. Neither supplies an offline update for the recorder.
 
@@ -43,27 +43,64 @@ Check your authorization with Plaud before using an update outside the supported
 | MD5 | `ada2362ddf6f14c35c525a41204c6eee` from the account response's `bin_md5`, independently matched against the file |
 | SHA-256 | `3edbafceb83f395bd202a13530b3ebbac2f41da7b03b58db1ac6377a01a6569c` computed locally, independently reproduced during the migration |
 
-The MD5 check reproduces Plaud's transfer check. The SHA-256 identifies the observed file. Neither establishes a manufacturer signature, an entry point or a complete boot chain. The service label `full` describes the update. Required ROM, companion images and device-specific state are unknown.
+The MD5 check reproduces Plaud's transfer check. The SHA-256 identifies the observed file. Neither establishes a manufacturer signature. The service label `full` describes the update. The chip ROM and the state that a factory stores in each recorder are absent.
 
-### Check a local input
+### Run a local file
 
-Install [Renode](https://renode.io/) (tested with 1.17.1) on PATH. From the repository root, run these commands on macOS. On Linux use `md5sum` and `sha256sum` for the two digest commands.
+Install [Renode](https://renode.io/) (tested with 1.17.1) on PATH. Keep the unmodified `.bin` outside the checkout. From the repository root, run these commands on macOS. On Linux use `md5sum` and `sha256sum` for the two digest commands.
 
 ```sh
 cargo build --locked -p plaud-emulator
-renode --version
-image="$HOME/plaud-firmware/MFOTA_V1.8.1_20261012024324.bin"
-wc -c < "$image"
-md5 -q "$image"
-shasum -a 256 "$image"
-target/debug/plaud firmware --file "$image"
+file="$HOME/plaud-firmware/MFOTA_V1.8.1_20261012024324.bin"
+md5 -q "$file"
+shasum -a 256 "$file"
+target/debug/plaud firmware --file "$file"
 ```
 
-The only input is the original unmodified `.bin`. Keep it outside the checkout. The command verifies it again in a private temporary directory before it starts a fresh Renode process for each bank. The expected result today is **exit 1** after two RAM copy reports, 89,486 instructions per bank and two unmapped fetches at `0x0004d438`. A failure to launch Renode or an earlier exit does not reproduce this observation. Check that the Renode executable is on PATH and the system temporary directory is writable. The [opt-in test](renode.md#v67585-application-startup) checks these exact milestones.
+After about 15 seconds the command prints the same startup line as [`plaud serve`](emulator.md#run-the-model) and runs until SIGINT or SIGTERM. It uses only the network of this computer unless you pass `--lan`.
 
-No SDK endpoint is available for V67585 yet. The command never starts a model or an HTTP or GATT listener. The [hardware panel](../tools/HardwarePanel/README.md) can run the same diagnostic from its Firmware tab. Use the separate [model](emulator.md) for account-free practice. The [boot acceptance checks](#prove-a-firmware-boot-and-native-app-interaction) remain open.
+| Option | Behavior |
+| --- | --- |
+| `--serial <digits>` | Serial number of the recorder, 16 hexadecimal digits that start with 881. The default is `8810000000000001`. |
+| `--unbound` | Start without an owner. The display shows the pairing code, and the button does not record. |
+| `--sound <path>` | Ogg Opus file for the microphones. Create one with `ffmpeg -i input.wav -ac 1 -ar 48000 -c:a libopus -b:a 32k -vbr off -frame_duration 20 sound.ogg`. |
+| `--card <path>` | Keep the storage in this file between runs. The command creates the file, and accepts an existing one only if a recorder wrote it and no other board uses it. It is a sparse file with an apparent size of 62.5 GB. |
+| `--port`, `--lan`, `--token` | The same as for the model. |
 
-For a missing or empty input, check the path, permissions and completion of the external download. Supply a regular file. If the size or digest differs, stop and check the offered release and the vendor metadata again. A different version needs its own verification. A matching name alone is insufficient. If the file changed during inspection, wait for the copy to finish and retry.
+Control the recorder from another terminal, or from the **Firmware** tab of the [hardware panel](../tools/HardwarePanel/README.md) on macOS. `GET /api/screen` returns the picture as a BMP file of 120 by 240 pixels. It has the orientation of the panel, so the text lies on its side. Take the three values from the startup line.
+
+```sh
+URL=… HTTP_URL=… TOKEN=…
+target/debug/plaud send press_record --url "$URL" --token "$TOKEN"
+target/debug/plaud send press_highlight --url "$URL" --token "$TOKEN"
+target/debug/plaud send set_charging '{"on":true}' --url "$URL" --token "$TOKEN"
+target/debug/plaud status --url "$URL" --token "$TOKEN"
+curl -H "Authorization: Bearer $TOKEN" "$HTTP_URL/api/screen" -o screen.bmp
+```
+
+| Method | What it does to the board |
+| --- | --- |
+| `press_record` | Holds the button for 1.2 seconds. The application starts or stops a recording. |
+| `press_highlight`, `wake_display` | Presses the button for 0.1 seconds. The application lights the display, or marks a moment of the running recording. |
+| `set_battery` | Changes the reading of the battery gauge. The application reads it every 30 seconds. |
+| `set_charging` | Connects or removes external power. |
+| `drop_link` | Ends the connection of the phone. |
+
+`plaud status` returns the state of the display, the number of commands to the vibration motor and the last log lines. Lines that start with `app` come from the application, and lines that start with `rom:` come from our ROM.
+
+For a missing or empty input, check the path, permissions and completion of the external download. If the size or digest differs, stop and check the offered release and the vendor metadata again. A different version needs its own board. If Renode does not start, check that it is on PATH.
+
+### Connect as the owner
+
+The application accepts a phone only with a signature of its serial number, which the account service makes for the owner. If you own a Note Pro, this test signs in to your account and connects the SDK to the emulated recorder under the serial number of yours. It records from the SDK and with the button, listens live, downloads a recording, deletes it, renames the recorder, reconnects and signs out. All of this happens on the emulated recorder. The test changes nothing on your physical recorder and registers no device. The [account guide](account.md) explains the response key.
+
+Put each value in a file that only you can read. Do not commit the files or share the output of a failed run.
+
+```sh
+PLAUD_NOTE_PRO_FIRMWARE="$file" PLAUD_EMAIL_FILE=… PLAUD_PASSWORD_FILE=… \
+PLAUD_RESPONSE_KEY_FILE=… PLAUD_SERIAL_FILE=… \
+  cargo test --locked -p plaud-sdk --test firmware the_owner -- --ignored
+```
 
 The [September 16 owner report](https://github.com/Shawn-TKD/plaud-direct-pc-research/blob/main/firmware-research/NOTE-PRO-VS-NOTEPIN-S.md) lists 7,632,016 bytes and SHA-256 `493afef5c7efe30fefd26c686e4537493ec652001eb8174e8082cf3aceb23a2e` for its Note Pro V1.7.0 update. This hash is a third-party observation. Only an exact match on both fields adds the label to the CLI rejection. The test checks the metadata pair and single-field mismatches without possessing the package. The report does not grant permission to run the package. No entry was added to the executable profile list.
 
@@ -71,31 +108,45 @@ The [September 16 owner report](https://github.com/Shawn-TKD/plaud-direct-pc-res
 
 | Area | Public evidence | What the runtime still needs |
 | --- | --- | --- |
-| Board and CPU | FCC ID `2BQL2-PN0300` identifies model `PN0300`. Plaud's filing lists `PN0301` through `PN0309` as color variants of the same circuit and module. The public internal-photo exhibit identifies the board and antenna area. [FCC filing index](https://device.report/fccid/2BQL2PN0300), [model declaration](https://manuals.plus/m/607fa008ef4f70fd4c82354de6090dd07c2136e8dc2803e39625621fc7c8efdc.pdf#page=1), [internal photos](https://manuals.plus/m/9245d2f274986e26b4ee95e2a49a5493c864c4ad7bd99b2335f6ff382d92ce5d.pdf). | Confirm the SoC, CPU instruction set, board revision, reset sequence, and any companion processor for the target build. The reviewed material did not establish those details. |
-| Memory and storage | Plaud lists 64 GB of local recording storage for Note Pro. [Note and Note Pro comparison](https://support.plaud.ai/hc/en-us/articles/50218478191257-What-is-the-difference-between-Note-and-Note-Pro). | Verify the on-chip ROM revision, full partition and RAM maps and companion processor configuration. The [startup board](renode.md#v67585-application-startup) maps the flash and RAM windows needed so far. The advertised storage capacity does not establish any of those values. |
-| Audio, controls, and power | Plaud lists four MEMS microphones, a voice pickup sensor, an AMOLED display, a Record button, and a 500 mAh battery. It documents a vibration when recording starts or stops. [Note and Note Pro comparison](https://support.plaud.ai/hc/en-us/articles/50218478191257-What-is-the-difference-between-Note-and-Note-Pro), [recording controls](https://support.plaud.ai/hc/en-us/articles/50947244050201-Start-recording). | Identify and model the registers, buses, interrupt routing, and timing for the peripherals that the firmware initializes and uses. |
-| Radio | Plaud documents BLE 5.4 and Wi-Fi Fast Transfer. The FCC report describes the Wi-Fi test mode and antenna. [Note and Note Pro comparison](https://support.plaud.ai/hc/en-us/articles/50218478191257-What-is-the-difference-between-Note-and-Note-Pro), [file transfer](https://support.plaud.ai/hc/en-us/articles/50947269502105-Transfer-files), [FCC exhibit, page 6](https://device.report/m/e2504b0f5f55a71662100fb1893b710cc7581abb4e418601d2c3fbf185baf042.pdf#page=6). | Identify the radio controller and the firmware interface. Then show which firmware layer emits the Bluetooth responses used in app tests. |
+| Board and CPU | FCC ID `2BQL2-PN0300` identifies model `PN0300`. Plaud's filing lists `PN0301` through `PN0309` as color variants of the same circuit and module. The public internal-photo exhibit identifies the board and antenna area. [FCC filing index](https://device.report/fccid/2BQL2PN0300), [model declaration](https://manuals.plus/m/607fa008ef4f70fd4c82354de6090dd07c2136e8dc2803e39625621fc7c8efdc.pdf#page=1), [internal photos](https://manuals.plus/m/9245d2f274986e26b4ee95e2a49a5493c864c4ad7bd99b2335f6ff382d92ce5d.pdf). | The application runs as RTL8773D code on a Cortex-M4F. The board revision is unconfirmed. |
+| Memory and storage | Plaud lists 64 GB of local recording storage for Note Pro. [Note and Note Pro comparison](https://support.plaud.ai/hc/en-us/articles/50218478191257-What-is-the-difference-between-Note-and-Note-Pro). | The [V67585 board](renode.md#v67585-board) maps the flash, RAM and storage that the application uses. Our ROM replaces the one on the chip. |
+| Audio, controls, and power | Plaud lists four MEMS microphones, a voice pickup sensor, an AMOLED display, a Record button, and a 500 mAh battery. It documents a vibration when recording starts or stops. [Note and Note Pro comparison](https://support.plaud.ai/hc/en-us/articles/50218478191257-What-is-the-difference-between-Note-and-Note-Pro), [recording controls](https://support.plaud.ai/hc/en-us/articles/50947244050201-Start-recording). | The display, button, motor, battery and charger are modeled. The audio processors only pass on sound that was encoded in advance. |
+| Radio | Plaud documents BLE 5.4 and Wi-Fi Fast Transfer. The FCC report describes the Wi-Fi test mode and antenna. [Note and Note Pro comparison](https://support.plaud.ai/hc/en-us/articles/50218478191257-What-is-the-difference-between-Note-and-Note-Pro), [file transfer](https://support.plaud.ai/hc/en-us/articles/50947269502105-Transfer-files), [FCC exhibit, page 6](https://device.report/m/e2504b0f5f55a71662100fb1893b710cc7581abb4e418601d2c3fbf185baf042.pdf#page=6). | The application writes the advertisement and every GATT reply. Our ROM carries them to the host. Wi-Fi is absent. |
 
 ### Candidate silicon
 
 The same [owner comparison](https://github.com/Shawn-TKD/plaud-direct-pc-research/blob/main/firmware-research/NOTE-PRO-VS-NOTEPIN-S.md) reports an `RTL8773DO` marker and a separate Wi-Fi component in the V1.7.0 package. The local V1.8.1 file also contains the text markers `RTL8773DO`, `MFOTA`, `V1.8.1` and `FreeRTOS`. The file does not start with an ELF header. These observations narrow the hardware search but cannot establish the installed chip, its revision, a memory map or the board wiring. We did not copy a map from the Note, NotePin S or another recorder.
 
-[Realtek's RTL8773D family page](https://www.realmcu.com/en/Products/RTL8773D-Series) lists a Cortex-M4F up to 160 MHz, audio DSPs and 16 MB of integrated flash for the DO-CG part. The page also uses the inconsistent description “ARMv8M mainline”. Neither this description nor the [documentation catalog](https://www.realmcu.com/en/Resources/Documentation/RTL8773D-Series) establishes a Note Pro reset vector, ROM dependencies, memory map or BLE interface. Renode 1.17.1 on the test host has no RTL8773DO board definition. The startup board uses a candidate Cortex-M4 and the flash map documented by Realtek. Only the separate synthetic test uses the PL011 and test GPIO.
+[Realtek's RTL8773D family page](https://www.realmcu.com/en/Products/RTL8773D-Series) lists a Cortex-M4F up to 160 MHz, audio DSPs and 16 MB of integrated flash for the DO-CG part. The page also uses the inconsistent description “ARMv8M mainline”. Neither this description nor the [documentation catalog](https://www.realmcu.com/en/Resources/Documentation/RTL8773D-Series) establishes a Note Pro reset vector, ROM dependencies, memory map or BLE interface. Renode 1.17.1 on the test host has no RTL8773DO board definition. Our board uses a Cortex-M4F and the flash map documented by Realtek.
 
 ### Runtime choice
 
-The [Renode runtime check](renode.md) exercises a synthetic CPU, GPIO and UART through four native test clients. We chose Renode for the partial startup experiment. It can load a local executable, compose a board from CPU and peripheral models, and trace execution. Renode 1.17.1 is installed on the development host. The published supported-board list has no Plaud Note Pro entry. The BLE example connects virtual nRF52840 peers. A connection from an Android or iOS app will require a bridge to the actual Note Pro firmware transport. CPU emulation alone cannot provide the recorder's storage, controls, or radio. [Renode machines](https://renode.readthedocs.io/en/latest/basic/machines.html), [platform format](https://renode.readthedocs.io/en/latest/advanced/platform_description_format.html), [supported boards](https://renode.readthedocs.io/en/latest/introduction/supported-boards.html), [BLE simulation](https://renode.readthedocs.io/en/latest/tutorials/ble-simulation.html), [execution tracing](https://renode.readthedocs.io/en/latest/execution-tracing/execution-tracing.html).
+The [Renode runtime check](renode.md) exercises a synthetic CPU, GPIO and UART through four native test clients. We chose Renode for the V67585 board too. It can load a local executable, compose a board from CPU and peripheral models, and trace execution. Renode 1.17.1 is installed on the development host. The published supported-board list has no Plaud Note Pro entry. The BLE example connects virtual nRF52840 peers. Our board has no radio, so the ROM passes GATT events to the [test bridge](emulator.md#websocket-transport). [Renode machines](https://renode.readthedocs.io/en/latest/basic/machines.html), [platform format](https://renode.readthedocs.io/en/latest/advanced/platform_description_format.html), [supported boards](https://renode.readthedocs.io/en/latest/introduction/supported-boards.html), [BLE simulation](https://renode.readthedocs.io/en/latest/tutorials/ble-simulation.html), [execution tracing](https://renode.readthedocs.io/en/latest/execution-tracing/execution-tracing.html).
 
-The local Even Realities reference pins source URLs and image digests in `knowledge/specs/firmware/README.md`. Its Rust emulator inspects containers in `crates/even-emulator-core/src/firmware.rs` and runs version-specific boards and bridges under `crates/even-emulator-core/src/backend/renode/`. The R1 and G2 guides under `docs/emulator/` tie image load addresses and board models to firmware logs and firmware-generated Bluetooth responses. Plaud can use that evidence pattern once it has a verified image and board. The Even Realities images, SoCs, memory maps, and radio models describe different devices.
+The local Even Realities reference pins source URLs and image digests in `knowledge/specs/firmware/README.md`. Its Rust emulator inspects containers in `crates/even-emulator-core/src/firmware.rs` and runs version-specific boards and bridges under `crates/even-emulator-core/src/backend/renode/`. The R1 and G2 guides under `docs/emulator/` tie image load addresses and board models to firmware logs and firmware-generated Bluetooth responses. The V67585 board follows that evidence pattern. The Even Realities images, SoCs, memory maps, and radio models describe different devices.
 
-## Prove a firmware boot and native app interaction
+## Acceptance checks
 
-These checks require a verified image, a supported board model, and a firmware-backed bridge. They are blocked in the current build. The Rust protocol model can exercise app behavior independently.
+Run the checks with the local file. They need Renode and no account.
 
-1. Record the image provenance, exact version, byte size, SHA-256, runtime version, and board revision. Load the image from the specified local path. Record the load addresses and executable ranges.
-2. Cold boot and trace execution from reset into those ranges. Require a firmware-generated readiness signal and observe the firmware reading or writing required peripherals. Record boot and peripheral logs.
-3. Connect each native example app through its public SDK and the bridge. Discover the recorder, read its firmware version, battery, and storage, and observe replies from the executing firmware. Exercise recording control from the app and a modeled button input. Verify a firmware-generated state event and the transfer and playback of a recording made with a known test audio input.
-4. Disconnect, reconnect, and restart the runtime. Check the expected device and app state at each step. While the firmware CPU is halted, send a fresh command and require the response to stop. This checks that the bridge does not answer on behalf of the firmware.
-5. Keep a reproducible run record with the commands, boot logs, test results for both platforms, and sanitized protocol frames. Keep manufacturer bytes, real credentials, device identifiers, and personal recordings out of source control and test artifacts.
+```sh
+export PLAUD_NOTE_PRO_FIRMWARE="$file"
+cargo test --locked -p plaud-firmware --test note_pro -- --ignored
+cargo test --locked -p plaud-firmware --lib halted -- --ignored
+cargo test --locked -p plaud-sdk --test firmware the_application_closes -- --ignored
+```
 
-The ordinary suite uses temporary synthetic inputs for rejection tests. The separate external-file check established the package identity and application entry. No test has demonstrated a cold boot, an interaction with Note Pro peripherals or a manufacturer-generated Bluetooth reply.
+| Check | Result on December 30, 2026 |
+| --- | --- |
+| Cold boot to an advertisement with the stored serial number | Passed |
+| Display, button, charger and vibration | Passed. Pictures inspected by eye, changes checked by tests. |
+| Recording started and stopped with the button, sound stored in a file | Passed |
+| Disconnect, new advertisement | Passed. Our ROM and the host refuse a second phone, not the application. |
+| Signature check, malformed and wrong signature | Passed. The application refused both. |
+| Silence while the processor is halted | Passed |
+| Restart keeps the serial number and the storage | Passed |
+| Two recordings one after the other | Passed |
+| Session of an owner: status, live listening, recording, pause, button, list, download, playable copy, deletion, name, charger and reconnect | Passed through the Rust SDK with the [owner's account](#connect-as-the-owner). |
+| Session of an owner in the example apps | Not run. The simulation mode of the apps uses the test account. |
+
+Keep manufacturer bytes, real credentials, device identifiers and personal recordings out of source control and test artifacts.

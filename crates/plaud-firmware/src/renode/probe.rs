@@ -4,11 +4,10 @@ use super::*;
 use plaud_emulator::{GuestConnection, Server};
 use plaud_testing::TestLink;
 
+const BOARD: &str = include_str!("probe.repl");
 const PROBE: Profile = Profile {
-    board: include_str!("probe.repl"),
     bytes: 304,
     sha256: "01a86826d2378abef25c691d64d61fb111a2868cb7dc98abf5ba6fefa4ba72ff",
-    load_address: 0,
 };
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -56,7 +55,9 @@ fn assemble(dir: &Path) -> PathBuf {
         .unwrap()
         .success());
     let file = dir.join("probe.bin");
-    let reason = crate::run(&file).unwrap_err();
+    let reason = crate::Recorder::boot(&file, Default::default())
+        .err()
+        .unwrap();
     assert!(
         reason.contains("Unverified") && reason.contains(PROBE.sha256),
         "{reason}"
@@ -71,9 +72,9 @@ struct Probe {
 
 impl Probe {
     fn boot(file: &Path) -> Self {
-        let mut runtime = Runtime::start(file, &PROBE).unwrap();
+        let mut runtime = super::tests::start(file, &PROBE, BOARD).unwrap();
         // Renode resolves relative output paths under the installation directory.
-        let path = runtime._directory.0.canonicalize().unwrap().join("tx.raw");
+        let path = runtime.directory.0.canonicalize().unwrap().join("tx.raw");
         let name = path.to_str().unwrap();
         assert!(name
             .bytes()
@@ -199,7 +200,7 @@ fn guest_uart_stops_with_cpu_and_survives_reconnection() {
             ));
             assert!(link.notifications.try_send(vec![0]).is_err());
         }
-        let path = board.runtime._directory.0.clone();
+        let path = board.runtime.directory.0.clone();
         drop(board);
         assert!(!path.exists());
     }

@@ -209,8 +209,13 @@ impl Model {
             }
             serde_json::from_value(options).map_err(|error| error.to_string())?
         };
-        if options.serial.len() != 16 || !options.serial.bytes().all(|byte| byte.is_ascii_digit()) {
-            return Err("a serial number has 16 digits".into());
+        if options.serial.len() != 16
+            || !options
+                .serial
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'A'..=b'F'))
+        {
+            return Err("a serial number has 16 hexadecimal digits".into());
         }
         if options.firmware_version > 0xff_ffff {
             return Err("firmwareVersion must fit in three bytes".into());

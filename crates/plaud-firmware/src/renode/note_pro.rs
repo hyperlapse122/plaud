@@ -2,17 +2,42 @@
 //! See docs/renode.md for the evidence behind these package-specific offsets.
 
 use super::{Profile, Runtime};
-use crate::OBSERVED_181;
-use std::{fs, path::Path};
+use crate::{link::Link, OBSERVED_181};
+use std::{collections::BTreeSet, fs, path::Path, time::Duration};
 
 const PROFILE: Profile = Profile {
     bytes: OBSERVED_181.0,
     sha256: OBSERVED_181.1,
-    board: include_str!("note_pro.repl"),
-    #[cfg(test)]
-    load_address: 0,
 };
+const BOARD: &str = include_str!("note_pro.repl");
+const PERIPHERALS: &[&str] = &[
+    include_str!("audio.cs"),
+    include_str!("counter.cs"),
+    include_str!("display.cs"),
+    include_str!("dma.cs"),
+    include_str!("gpio.cs"),
+    include_str!("i2c.cs"),
+    include_str!("link.cs"),
+    include_str!("power.cs"),
+    include_str!("registers.cs"),
+    include_str!("storage.cs"),
+    include_str!("timer.cs"),
+];
+/// Our replacement for the mask ROM. `tools/rom.py` builds it from `rom/`.
+const ROM: &[u8] = include_bytes!("note_pro.thumb");
+const ROM_ADDRESS: u32 = 0x0080_0000;
+/// The replacement ROM reads the vector table and both bank headers here.
+const BOOT_WORDS: u32 = 0x007f_fff0;
+/// The size of the storage, in blocks of 512 bytes.
+pub(crate) const CARD_BLOCKS: u64 = 122_142_720;
+const COMPILE_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// The application functions that store the serial number and the binding state.
+pub(crate) const PROVISIONING: [u32; 2] = [0x0210_f3f9, 0x0210_f707];
+
+/// Components of the first bank, and the header of the second one.
+const APPLICATION: usize = 3;
+const SPARE_HEADER: usize = 11;
 const TABLE: usize = 0xa8;
 const FIRST_COMPONENT: usize = 0x1a4;
 const END_COMPONENTS: usize = 0x613a3c;
@@ -101,7 +126,7 @@ fn vectors(data: &[u8], app: Region) -> Result<Region, String> {
     }
     Ok(Region {
         file,
-        address: VTOR,
+        address: source,
         size: VECTOR_BYTES,
     })
 }
@@ -114,111 +139,89 @@ fn load(runtime: &mut Runtime, region: Region) -> Result<(), String> {
     Ok(())
 }
 
-fn read_register(runtime: &mut Runtime, command: &str) -> Result<u32, String> {
-    let response = runtime.command(command)?;
-    let mut words = response
-        .iter()
-        .filter_map(|line| u32::from_str_radix(line.trim().strip_prefix("0x")?, 16).ok());
-    match (words.next(), words.next()) {
-        (Some(value), None) => Ok(value),
-        _ => Err(format!("Expected one value from Renode for {command}")),
-    }
-}
-
-fn read_memory(runtime: &mut Runtime, address: u32) -> Result<u32, String> {
-    read_register(runtime, &format!("sysbus ReadDoubleWord {address:#x}"))
-}
-
-#[derive(Debug)]
-struct Observation {
-    entry: u32,
-    checkpoint: u32,
-    instructions: u32,
-    fault: Option<u32>,
-}
-
-fn observe(path: &Path, bank: usize) -> Result<Observation, String> {
-    let mut runtime = Runtime::prepare(path, &PROFILE)?;
-    let data = fs::read(runtime._directory.0.join("firmware.bin")).map_err(|e| e.to_string())?;
+/// Boots the application of the first bank and connects its board to `link`.
+pub(crate) fn boot(path: &Path, card: &Path) -> Result<(Runtime, Link), String> {
+    let mut runtime = Runtime::launch(path, &PROFILE)?;
+    let data = fs::read(runtime.directory.0.join("firmware.bin")).map_err(|e| e.to_string())?;
     let regions = images(&data)?;
-    let app = regions[[3, 14][bank]];
-    let vector = vectors(&data, app)?;
-    let entry = word(&data, vector.file + 4)?;
-    for region in regions {
-        load(&mut runtime, region)?;
+    let vector = vectors(&data, regions[APPLICATION])?;
+
+    let card = std::path::absolute(card)
+        .map_err(|error| format!("Could not use the card file. {error}"))?;
+    let card = card
+        .to_str()
+        .filter(|path| !path.contains(['"', '\\']))
+        .ok_or("The path of the card file has characters that Renode cannot read.")?;
+    runtime.stage("note_pro.cs", merge(PERIPHERALS).as_bytes())?;
+    runtime.stage("rom", ROM)?;
+    runtime.command_within("include @note_pro.cs", COMPILE_TIMEOUT)?;
+    runtime.create_machine(
+        &BOARD
+            .replace("CARD_PATH", card)
+            .replace("CARD_BLOCKS", &CARD_BLOCKS.to_string()),
+    )?;
+
+    for region in &regions {
+        load(&mut runtime, *region)?;
     }
-    // Supply the vector handoff only. The unmodified reset handler copies data
-    // and code into SRAM. Nothing in the host implements a ROM function.
-    load(&mut runtime, vector)?;
-    runtime.command(&format!("cpu VectorTableOffset {VTOR:#x}"))?;
-    let sample = 0x0031_4000;
-    let expected = word(&data, vector.file + VECTOR_BYTES + DATA_BYTES)?;
-    if read_memory(&mut runtime, VTOR + 4)? != entry
-        || read_memory(&mut runtime, entry & !1)? != word(&data, app.file + 0x1000)?
-        || read_memory(&mut runtime, sample)? == expected
-    {
-        return Err(
-            "The loaded vectors, entry point or initial RAM do not match the startup layout".into(),
-        );
+    // A killed process cannot clean up, so the copy goes away as soon as the board holds it.
+    fs::remove_file(runtime.directory.0.join("firmware.bin"))
+        .map_err(|error| format!("Could not remove the staged copy. {error}"))?;
+    runtime.command(&format!("sysbus LoadBinary @rom {ROM_ADDRESS:#x}"))?;
+    let words = [
+        vector.address,
+        regions[0].address,
+        regions[SPARE_HEADER].address,
+    ];
+    for (word, address) in words.into_iter().zip((BOOT_WORDS..).step_by(4)) {
+        runtime.command(&format!("sysbus WriteDoubleWord {address:#x} {word:#x}"))?;
     }
 
-    runtime.command("cpu IsHalted true")?;
-    runtime.command("emulation RunFor \"0.0001\"")?;
-    if read_register(&mut runtime, "cpu ExecutedInstructions")? != 0
-        || read_memory(&mut runtime, sample)? == expected
-    {
-        return Err("The halted CPU control failed before application entry".into());
-    }
-    runtime.command("cpu IsHalted false")?;
-    runtime.command("emulation RunFor \"0.0001\"")?;
-    // Renode may spend the first quantum resynchronizing a halted CPU.
-    if read_register(&mut runtime, "cpu ExecutedInstructions")? == 0 {
-        runtime.command("emulation RunFor \"0.0001\"")?;
-    }
-    if read_register(&mut runtime, "cpu ExecutedInstructions")? != 10_000 {
-        return Err("The CPU did not reach the 100 us startup checkpoint".into());
-    }
-    let checkpoint = read_register(&mut runtime, "cpu PC")?;
-    if !(app.address + 0x1000..app.address + app.size as u32).contains(&checkpoint) {
-        return Err(format!(
-            "Execution left the application at {checkpoint:#010x} before the first checkpoint"
-        ));
-    }
-    runtime.command("emulation RunFor \"0.00079\"")?;
-    if read_memory(&mut runtime, sample)? != expected {
-        return Err("Application startup did not populate the executable RAM sample".into());
-    }
-    let mut messages = runtime.command("emulation RunFor \"0.0001\"")?;
-    messages.extend(runtime.command("cpu PC")?);
-    let fault = messages.iter().find_map(|line| {
-        let (_, address) = line.split_once("Trying to execute code outside RAM or ROM at 0x")?;
-        u32::from_str_radix(address.split(',').next()?, 16).ok()
-    });
-    let instructions = read_register(&mut runtime, "cpu ExecutedInstructions")?;
-    Ok(Observation {
-        entry,
-        checkpoint,
-        instructions,
-        fault,
-    })
+    let listener = Link::listener().map_err(|error| format!("Could not listen. {error}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|error| error.to_string())?
+        .port();
+    let mut token = [0; 16];
+    getrandom::fill(&mut token).map_err(|error| format!("Could not generate a token. {error}"))?;
+    let token: String = token.iter().map(|byte| format!("{byte:02x}")).collect();
+    runtime.command(&format!("link Connect {port} \"{token}\""))?;
+    let link = Link::accept(&listener, &token)
+        .map_err(|error| format!("The board did not connect to this process. {error}"))?;
+    // The application probes registers that no peripheral answers, which only warns.
+    runtime.command("logLevel 3")?;
+    start(&mut runtime)?;
+    Ok((runtime, link))
 }
 
-pub(crate) fn run(path: &Path) -> Result<(), String> {
-    eprintln!(
-        "Note Pro V67585 application startup, {} bytes, SHA-256 {}",
-        PROFILE.bytes, PROFILE.sha256
-    );
-    for bank in 0..2 {
-        let result = observe(path, bank)?;
-        eprintln!(
-            "Bank {bank}: reset {:#010x}, PC at 100 us {:#010x}, RAM copy observed, {} instructions.",
-            result.entry, result.checkpoint, result.instructions
-        );
-        if let Some(address) = result.fault {
-            eprintln!("Bank {bank}: unmapped instruction fetch at {address:#010x}.");
-        }
-    }
-    Err("Note Pro startup incomplete. The on-chip ROM and board peripherals are unavailable. No GATT bridge started.".into())
+fn start(runtime: &mut Runtime) -> Result<(), String> {
+    runtime.command(&format!("cpu VectorTableOffset {ROM_ADDRESS:#x}"))?;
+    runtime.command("start")?;
+    Ok(())
+}
+
+pub(crate) fn restart(runtime: &mut Runtime) -> Result<(), String> {
+    runtime.command("pause")?;
+    runtime.command("machine Reset")?;
+    start(runtime)
+}
+
+/// Joins C# files into one, because Renode compiles each file on its own.
+fn merge(files: &[&str]) -> String {
+    let imports: BTreeSet<_> = files
+        .iter()
+        .flat_map(|file| file.lines())
+        .filter(|line| line.starts_with("using "))
+        .collect();
+    let code = files
+        .iter()
+        .flat_map(|file| file.lines())
+        .filter(|line| !line.starts_with("using "));
+    imports
+        .into_iter()
+        .chain(code)
+        .flat_map(|line| [line, "\n"])
+        .collect()
 }
 
 #[cfg(test)]
@@ -251,17 +254,8 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires Renode and a local PLAUD_NOTE_PRO_FIRMWARE file, see docs/firmware.md"]
-    fn v67585_reaches_the_first_unmapped_fetch_in_both_banks() {
-        let path = std::env::var_os("PLAUD_NOTE_PRO_FIRMWARE")
-            .expect("Set PLAUD_NOTE_PRO_FIRMWARE to an external V67585 OTA. See docs/firmware.md");
-        for (bank, entry) in [0x0206_3001, 0x0251_1001].into_iter().enumerate() {
-            let result = observe(Path::new(&path), bank).unwrap();
-            eprintln!("Bank {bank}: {result:#x?}");
-            assert_eq!(result.entry, entry);
-            assert_eq!(result.checkpoint, entry + 0x13);
-            assert_eq!(result.fault, Some(0x4d438));
-            assert_eq!(result.instructions, 89_486);
-        }
+    fn merged_files_keep_every_line_and_state_each_import_once() {
+        let merged = merge(&["using B;\nclass X {}\n", "using A;\nusing B;\nclass Y {}"]);
+        assert_eq!(merged, "using A;\nusing B;\nclass X {}\nclass Y {}\n");
     }
 }

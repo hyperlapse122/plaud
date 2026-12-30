@@ -2,13 +2,19 @@ use std::{
     collections::HashMap,
     env,
     ffi::OsString,
+    fs,
     io::{self, Write},
-    path::Path,
+    path::PathBuf,
     process::ExitCode,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::Duration,
 };
 
 use plaud_emulator::Server;
+use plaud_firmware::{Options, Recorder};
 use serde_json::{json, Value};
 use url::Url;
 
@@ -20,7 +26,7 @@ const COMMANDS: &[(&str, &str)] = &[
     ("pause", "Pause the running recording"),
     ("resume", "Resume the paused recording"),
     ("press_highlight", "Mark a moment in the running recording"),
-    ("wake_display", "Wake the model display"),
+    ("wake_display", "Wake the display"),
     ("set_battery", "Set the battery level"),
     ("set_charging", "Connect or remove the charger"),
     ("set_usb_disk", "Let a computer use the disk"),
@@ -44,17 +50,27 @@ Usage:
   plaud send <method> [params] --url <url> --token <token>
                                         Control a running model
   plaud status --url <url> --token <token>
-  plaud firmware --file <path>          Run a local Note Pro image in Renode
+  plaud firmware --file <path> [options]
+                                        Run a local Note Pro image in Renode
 
-Options of serve:
+Options of serve and firmware:
   --port <number>         Port, or 0 for a free one (default 47821)
   --lan                   Accept devices on the local network
   --token <text>          At least 8 characters (default: random)
+
+Options of serve:
   --battery <percent>     Battery level from 0 to 100
   --unbound               Start with a device without an account
   --recordings <list>     Seconds of each recording, for example 12,95,34
 
-Methods of send, with params as JSON:
+Options of firmware:
+  --card <path>           Keep the storage in this file, which can grow to 62.5 GB
+  --serial <digits>       Serial number, 16 hex digits from 881 (default 8810000000000001)
+  --unbound               Start with a recorder without an owner
+  --sound <path>          Ogg Opus file for the microphones: mono, 32 kbit/s, 20 ms
+
+Methods of send, with params as JSON. A firmware board accepts press_record,
+press_highlight, wake_display, set_battery, set_charging and drop_link:
 ";
 
 #[derive(Debug)]
@@ -175,15 +191,26 @@ fn integer(value: &str, name: &str, min: u64, max: u64) -> Result<u64, CliError>
         .ok_or_else(|| CliError::usage(format!("{name} must be an integer from {min} to {max}")))
 }
 
+fn port(args: &Args) -> Result<Option<u16>, CliError> {
+    args.text("port")?
+        .map(|port| Ok(integer(port, "--port", 0, 65535)? as u16))
+        .transpose()
+}
+
+fn token(args: &Args) -> Result<Option<&str>, CliError> {
+    let token = args.text("token")?;
+    if token.is_some_and(|token| token.encode_utf16().count() < 8) {
+        return Err(CliError::usage("--token needs 8 characters at least"));
+    }
+    Ok(token)
+}
+
 fn serve(args: Args) -> Result<(), CliError> {
     let mut options = json!({"lan": args.has("lan"), "bound": !args.has("unbound")});
-    if let Some(port) = args.text("port")? {
-        options["port"] = json!(integer(port, "--port", 0, 65535)?);
+    if let Some(port) = port(&args)? {
+        options["port"] = json!(port);
     }
-    if let Some(token) = args.text("token")? {
-        if token.encode_utf16().count() < 8 {
-            return Err(CliError::usage("--token needs 8 characters at least"));
-        }
+    if let Some(token) = token(&args)? {
         options["token"] = json!(token);
     }
     if let Some(battery) = args.text("battery")? {
@@ -196,7 +223,13 @@ fn serve(args: Args) -> Result<(), CliError> {
             .map(|value| integer(value, "--recordings", 1, 86400))
             .collect::<Result<Vec<_>, _>>()?);
     }
+    run_server(move |_| Server::start(options))
+}
 
+/// Prints the address of the server, then keeps it open until a signal or until its board stops.
+fn run_server(
+    start: impl FnOnce(Arc<AtomicBool>) -> Result<Server, String> + Send + 'static,
+) -> Result<(), CliError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -212,23 +245,54 @@ fn serve(args: Args) -> Result<(), CliError> {
         if let std::task::Poll::Ready(result) = futures_util::poll!(&mut interrupt) {
             return result.map_err(CliError::runtime);
         }
-        let server = Server::start(options).map_err(CliError::runtime)?;
+        let signal = async {
+            #[cfg(unix)]
+            tokio::select! {
+                result = &mut interrupt => result.map_err(CliError::runtime),
+                _ = terminate.recv() => Ok(()),
+            }
+            #[cfg(not(unix))]
+            interrupt.await.map_err(CliError::runtime)
+        };
+        tokio::pin!(signal);
+
+        let canceled = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&canceled);
+        let mut starting = tokio::task::spawn_blocking(move || start(flag));
+        let server = tokio::select! {
+            server = &mut starting => server,
+            result = &mut signal => {
+                canceled.store(true, Ordering::Relaxed);
+                // The start removes its files and stops Renode before it returns.
+                let _ = starting.await;
+                return result;
+            }
+        }
+        .map_err(CliError::runtime)?
+        .map_err(CliError::runtime)?;
         {
             let mut stdout = io::stdout().lock();
             writeln!(stdout, "{}", server.start_line()).map_err(CliError::runtime)?;
             stdout.flush().map_err(CliError::runtime)?;
         }
 
-        #[cfg(unix)]
-        tokio::select! {
-            result = &mut interrupt => result.map_err(CliError::runtime)?,
-            _ = terminate.recv() => {},
-        }
-        #[cfg(not(unix))]
-        interrupt.await.map_err(CliError::runtime)?;
+        let result = tokio::select! {
+            result = &mut signal => result,
+            error = stopped(&server) => Err(error),
+        };
         server.close();
-        Ok(())
+        result
     })
+}
+
+/// A model runs as long as its server, but Renode can stop on its own.
+async fn stopped(server: &Server) -> CliError {
+    loop {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        if server.status()["running"] == false {
+            return CliError::runtime("Renode stopped. See docs/firmware.md.");
+        }
+    }
 }
 
 fn request(args: &Args, path: &str, body: Option<Value>) -> Result<(), CliError> {
@@ -308,17 +372,47 @@ fn send(args: Args) -> Result<(), CliError> {
 }
 
 fn firmware(args: impl Iterator<Item = OsString>) -> Result<(), CliError> {
-    let options = (|| {
-        Args::parse(args, &[], &["file"], false)?
-            .values
-            .remove("file")
-            .ok_or_else(|| CliError::usage("firmware needs --file <path>"))
-    })()
-    .map_err(|mut error: CliError| {
-        error.message.push_str(". See docs/firmware.md.");
+    start_firmware(args).map_err(|mut error| {
+        if error.usage {
+            error.message.push_str(". See docs/firmware.md.");
+        }
         error
-    })?;
-    plaud_firmware::run(Path::new(&options)).map_err(CliError::runtime)
+    })
+}
+
+fn start_firmware(args: impl Iterator<Item = OsString>) -> Result<(), CliError> {
+    let args = Args::parse(
+        args,
+        &["lan", "unbound"],
+        &["file", "card", "serial", "sound", "port", "token"],
+        false,
+    )?;
+    let path = |name: &str| args.values.get(name).map(PathBuf::from);
+    let file = path("file").ok_or_else(|| CliError::usage("firmware needs --file <path>"))?;
+    let mut options = Options {
+        card: path("card"),
+        bound: !args.has("unbound"),
+        ..Options::default()
+    };
+    if let Some(serial) = args.text("serial")? {
+        options.serial = serial.into();
+    }
+    let sound = path("sound")
+        .map(|path| {
+            fs::read(&path)
+                .map_err(|error| CliError::runtime(format!("Cannot read {path:?}. {error}.")))
+        })
+        .transpose()?;
+    let (port, lan) = (port(&args)?, args.has("lan"));
+    let token = token(&args)?.map(str::to_owned);
+    run_server(move |canceled| {
+        options.canceled = canceled;
+        let mut recorder = Recorder::boot(&file, options)?;
+        if let Some(sound) = sound {
+            recorder.play(&sound)?;
+        }
+        Server::firmware(recorder, port, lan, token)
+    })
 }
 
 fn run(mut args: impl Iterator<Item = OsString>) -> Result<(), CliError> {

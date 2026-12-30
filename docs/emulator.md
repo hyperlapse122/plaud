@@ -2,7 +2,7 @@
 
 Use the Rust model to exercise recording, device controls, and the GATT protocol without a physical recorder. The advertised serial is `8810000000000001`. Use synthetic account values with the model.
 
-The [local firmware command](firmware.md) is separate. Its [Renode startup profile](renode.md#v67585-application-startup) runs a verified V67585 OTA up to an unmapped CPU fetch. It cannot yet accept device commands. A rejected file never starts a model. The [synthetic CPU tests](renode.md#reproduce-the-execution-checks) use a separate GATT listener with no model or HTTP controls.
+The [local firmware command](firmware.md) is separate. It boots a local V67585 file in Renode and offers the same transport. A rejected file never starts a model. The [synthetic CPU tests](renode.md#reproduce-the-execution-checks) use a separate GATT listener with no model or HTTP controls.
 
 ## Run the model
 
@@ -43,7 +43,7 @@ The CLI exits with code 2 for invalid arguments and code 1 for runtime failures.
 
 On macOS, launch the [hardware panel](../tools/HardwarePanel/README.md) from the repository root with `xcrun swift run --package-path tools/HardwarePanel`. In **Model**, enter the printed loopback URL and token. Use the same endpoint for a mobile SDK session. Press Record, add a highlight, then pause and resume. Watch the elapsed time, display indicator, vibration count and events. Changing the charging or USB state wakes the display. Read the [hardware model](hardware-model.md) for documented behavior and timing assumptions. The indicator represents a display cue. There is no confirmed separate LED on the Note Pro.
 
-The **Firmware** tab invokes the same standalone CLI as `plaud firmware --file PATH`. It displays process results only. Model inputs never go to a firmware run. No input is silently rerouted when startup stops.
+The **Firmware** tab boots a local file with `plaud firmware`. It shows the picture that the application draws and sends the button, battery and charger inputs to its board. The two tabs never share a recorder.
 
 ## Drive the model from a test
 
@@ -119,4 +119,4 @@ The server defaults to loopback. Use `--lan` only on a network you trust. HTTP a
 
 The model exercises the documented BLE protocol with synthetic state and audio. Use a physical recorder to verify device behavior, Bluetooth permissions, pairing, or radio timing.
 
-To pass a local firmware file, use `plaud firmware --file PATH`. The command checks the file, runs the matching application profile and reports incomplete boot with a nonzero exit. See [firmware file availability and runtime status](firmware.md).
+To run a local file of the manufacturer, use [`plaud firmware --file PATH`](firmware.md#run-a-local-file). It serves the same endpoints and adds `GET /api/screen`. Its event log stays empty.

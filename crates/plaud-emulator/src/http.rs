@@ -113,11 +113,20 @@ async fn handle(state: Arc<State>, request: Request) -> Result<Response, HttpErr
             }));
     }
 
-    if state.device.lock().unwrap().backend.model().is_none() {
+    if !state.device.lock().unwrap().backend.has_controls() {
         return Err(HttpError::not_found());
     }
     let response = match (parts.method, parts.uri.path()) {
         (Method::GET, "/api/status") => json_response(StatusCode::OK, state.status()),
+        (Method::GET, "/api/screen") => {
+            let picture = state.device.lock().unwrap().backend.screen();
+            let picture = picture.ok_or_else(HttpError::not_found)?;
+            let headers = [
+                (header::CONTENT_TYPE, "image/bmp"),
+                (header::CACHE_CONTROL, "no-store"),
+            ];
+            (headers, picture).into_response()
+        }
         (Method::GET, "/api/events") => {
             let cursor = since(&query, None)?;
             json_response(StatusCode::OK, json!({"events": state.events(cursor)}))
@@ -143,9 +152,8 @@ async fn handle(state: Arc<State>, request: Request) -> Result<Response, HttpErr
             let params = command.get("params").cloned().unwrap_or_else(|| json!({}));
             let value = state
                 .update(|device| {
-                    let model = device.backend.model_mut()?;
-                    let result = model.execute(method, params)?;
-                    Ok::<_, String>(json!({"result": result, "status": model.status()}))
+                    let result = device.backend.execute(method, params)?;
+                    Ok::<_, String>(json!({"result": result, "status": device.backend.status()}))
                 })
                 .map_err(HttpError::bad_request)?;
             json_response(StatusCode::OK, value)
