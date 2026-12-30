@@ -28,7 +28,9 @@ struct Credentials {
         let status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
         if status == errSecItemNotFound {
             var item = query.merging(values) { _, replacement in replacement }
+            #if os(iOS)
             item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            #endif
             try check(SecItemAdd(item as CFDictionary, nil))
         } else {
             try check(status)

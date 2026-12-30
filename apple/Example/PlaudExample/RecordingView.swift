@@ -94,7 +94,9 @@ struct RecordingView: View {
                     .navigationTitle(t("recordingTitle"))
             }
         }
+        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        #endif
         .alert(item: $notice) { $0.alert }
         .sheet(item: $rename) { target in RenameView(model: model, target: target) }
     }
@@ -180,7 +182,11 @@ struct RenameView: View {
                 }
             }
             .navigationTitle(t("rename"))
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #else
+            .frame(minWidth: 340, minHeight: 180)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(t("cancel")) { dismiss() }.disabled(saving)

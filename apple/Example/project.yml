@@ -2,6 +2,7 @@ name: PlaudExample
 options:
   deploymentTarget:
     iOS: "17.0"
+    macOS: "14.0"
   developmentLanguage: en
 packages:
   Plaud:
@@ -9,10 +10,10 @@ packages:
 targets:
   PlaudExample:
     type: application
-    platform: iOS
+    supportedDestinations: [iOS, macOS]
     sources:
       - path: PlaudExample
-        excludes: [Info.plist]
+        excludes: [Info.plist, Info-macOS.plist, PlaudExample.entitlements]
     dependencies:
       - package: Plaud
         product: Plaud
@@ -23,13 +24,15 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.h82.plaud.example
         SWIFT_VERSION: "5.0"
         INFOPLIST_FILE: PlaudExample/Info.plist
+        "INFOPLIST_FILE[sdk=macosx*]": PlaudExample/Info-macOS.plist
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": PlaudExample/PlaudExample.entitlements
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        TARGETED_DEVICE_FAMILY: "1,2"
+        "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*]": YES
+        "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphone*]": YES
+        "TARGETED_DEVICE_FAMILY[sdk=iphone*]": "1,2"
   PlaudExampleTests:
     type: bundle.unit-test
-    platform: iOS
+    supportedDestinations: [iOS, macOS]
     sources: [PlaudExampleTests]
     dependencies:
       - target: PlaudExample
@@ -39,12 +42,14 @@ targets:
         product: PlaudTesting
     settings:
       base:
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/PlaudExample.app/PlaudExample"
+        "TEST_HOST[sdk=macosx*]": "$(BUILT_PRODUCTS_DIR)/PlaudExample.app/Contents/MacOS/PlaudExample"
         PRODUCT_BUNDLE_IDENTIFIER: dev.h82.plaud.example.tests
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: YES
   PlaudExampleUITests:
     type: bundle.ui-testing
-    platform: iOS
+    supportedDestinations: [iOS, macOS]
     sources: [PlaudExampleUITests]
     dependencies:
       - target: PlaudExample

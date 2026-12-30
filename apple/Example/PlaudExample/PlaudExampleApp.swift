@@ -1,4 +1,9 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 
 @main
 struct PlaudExampleApp: App {
@@ -6,39 +11,112 @@ struct PlaudExampleApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
-        WindowGroup {
-            Group {
-                if let problem = model.startupProblem {
-                    ContentUnavailableView {
-                        Label(t(problem), systemImage: "exclamationmark.circle")
-                    } actions: {
-                        Button(t("tryAgain")) { Task { await model.start() } }
-                    }
-                } else if !model.ready {
-                    ProgressView(t("preparing"))
-                } else if model.session == .signedOut {
-                    NavigationStack { WelcomeView(model: model) }
-                } else if model.needsDevice {
-                    NavigationStack { ChooseDeviceView(model: model) }
-                } else {
-                    TabView {
-                        NavigationStack { RecordingsView(model: model) }
-                            .tabItem { Label(t("recordings"), systemImage: "waveform") }
-                        NavigationStack { DeviceView(model: model) }
-                            .tabItem { Label(t("device"), systemImage: "recordingtape") }
-                        NavigationStack { SettingsView(model: model) }
-                            .tabItem { Label(t("settings"), systemImage: "gearshape") }
-                    }
+        #if os(macOS)
+        Window("Plaud Example", id: "main") {
+            content
+                .frame(minWidth: 440, minHeight: 360)
+        }
+        .defaultSize(width: 860, height: 640)
+        #else
+        WindowGroup { content }
+        #endif
+    }
+
+    private var content: some View {
+        Group {
+            if let problem = model.startupProblem {
+                ContentUnavailableView {
+                    Label(t(problem), systemImage: "exclamationmark.circle")
+                } actions: {
+                    Button(t("tryAgain")) { Task { await model.start() } }
+                }
+            } else if !model.ready {
+                ProgressView(t("preparing"))
+            } else if model.session == .signedOut {
+                NavigationStack { WelcomeView(model: model) }
+            } else if model.needsDevice {
+                NavigationStack { ChooseDeviceView(model: model) }
+            } else {
+                LibraryNavigation(model: model)
+            }
+        }
+        .task {
+            if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+                await model.start()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            #if os(iOS)
+            if phase != .inactive { model.setBackground(phase == .background) }
+            #elseif os(macOS)
+            if phase == .active { model.setBackground(false) }
+            #endif
+        }
+        #if os(macOS)
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
+            model.setBackground(false)
+        }
+        #endif
+    }
+}
+
+private struct LibraryNavigation: View {
+    private enum Section: String, CaseIterable {
+        case recordings, device, settings
+
+        var icon: String {
+            switch self {
+            case .recordings: "waveform"
+            case .device: "recordingtape"
+            case .settings: "gearshape"
+            }
+        }
+    }
+
+    let model: AppModel
+    @State private var selection: Section? = .recordings
+    @State private var compactColumn: NavigationSplitViewColumn = .detail
+
+    var body: some View {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            sidebarNavigation
+        } else {
+            TabView {
+                ForEach(Section.allCases, id: \.self) { section in
+                    NavigationStack { screen(section) }
+                        .tabItem { Label(t(section.rawValue), systemImage: section.icon) }
                 }
             }
-            .task {
-                if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-                    await model.start()
+        }
+        #else
+        sidebarNavigation
+        #endif
+    }
+
+    private var sidebarNavigation: some View {
+        NavigationSplitView(preferredCompactColumn: $compactColumn) {
+            List(Section.allCases, id: \.self, selection: $selection) { section in
+                NavigationLink(value: section) {
+                    Label(t(section.rawValue), systemImage: section.icon)
                 }
+                .accessibilityIdentifier("section-\(section.rawValue)")
             }
-            .onChange(of: scenePhase) { _, phase in
-                if phase != .inactive { model.setBackground(phase == .background) }
-            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 150, ideal: 185)
+        } detail: {
+            let section = selection ?? .recordings
+            NavigationStack { screen(section) }
+                .id(section)
+        }
+    }
+
+    @ViewBuilder
+    private func screen(_ section: Section) -> some View {
+        switch section {
+        case .recordings: RecordingsView(model: model)
+        case .device: DeviceView(model: model)
+        case .settings: SettingsView(model: model)
         }
     }
 }
@@ -79,9 +157,17 @@ struct ConnectionRecovery: View {
             Text(t(problem))
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("connection-problem")
-            if problem == "bluetoothDenied", let url = URL(string: UIApplication.openSettingsURLString) {
+            if problem == "bluetoothDenied", let url = bluetoothSettingsURL {
                 Button(t("openSettings")) { openURL(url) }
             }
         }
+    }
+
+    private var bluetoothSettingsURL: URL? {
+        #if os(iOS)
+        URL(string: UIApplication.openSettingsURLString)
+        #elseif os(macOS)
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")
+        #endif
     }
 }

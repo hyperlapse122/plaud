@@ -38,8 +38,17 @@ struct RecordingsView: View {
         .navigationTitle(t("recordings"))
         .refreshable { await reportRefresh() }
         .toolbar {
+            #if os(macOS)
+            ToolbarItem {
+                Button {
+                    Task { await reportRefresh() }
+                } label: {
+                    Label(t("refresh"), systemImage: "arrow.clockwise")
+                }
+            }
+            #endif
             if !model.transferRunning && model.canDownload {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: trailingToolbarPlacement) {
                     Button {
                         model.download()
                     } label: {

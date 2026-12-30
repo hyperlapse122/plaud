@@ -17,9 +17,11 @@ struct WelcomeView: View {
                         .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
                     Text(t("welcomeText")).font(.body)
+                    #if os(iOS)
                     Text(t("backupNote"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    #endif
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
@@ -47,7 +49,9 @@ struct WelcomeView: View {
             .padding(.vertical, 28)
             .frame(maxWidth: .infinity)
         }
+        #if os(iOS)
         .background(Color(uiColor: .systemGroupedBackground))
+        #endif
     }
 }
 
@@ -75,8 +79,10 @@ struct SignInView: View {
                     Text(t("email")).font(.subheadline)
                     TextField(t("email"), text: $email)
                         .textContentType(.username)
+                        #if os(iOS)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
+                        #endif
                         .autocorrectionDisabled()
                         .submitLabel(.next)
                         .focused($field, equals: .email)
@@ -87,7 +93,9 @@ struct SignInView: View {
                     Group {
                         if showPassword {
                             TextField(t("password"), text: $password)
+                                #if os(iOS)
                                 .textInputAutocapitalization(.never)
+                                #endif
                                 .autocorrectionDisabled()
                         } else {
                             SecureField(t("password"), text: $password)
@@ -102,7 +110,9 @@ struct SignInView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(t("responseKey")).font(.subheadline)
                     SecureField(t("responseKey"), text: $responseKey)
+                        #if os(iOS)
                         .textInputAutocapitalization(.never)
+                        #endif
                         .autocorrectionDisabled()
                         .focused($field, equals: .responseKey)
                         .submitLabel(.go)
@@ -210,7 +220,7 @@ struct ChooseDeviceView: View {
         }
         .navigationTitle(t("chooseDevice"))
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: trailingToolbarPlacement) {
                 Button(t("signOut")) {
                     notice = Notice(t("signOutTitle"), message: t("signOutText"), accept: t("signOut"), destructive: true) {
                         Task {

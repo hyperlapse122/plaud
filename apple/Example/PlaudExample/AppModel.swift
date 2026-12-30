@@ -2,7 +2,9 @@ import Foundation
 import Observation
 import Plaud
 import PlaudTesting
+#if os(iOS)
 import UIKit
+#endif
 
 protocol RecorderLink: Gatt {
     var isClosed: Bool { get }
@@ -103,7 +105,11 @@ final class AppModel {
         self.credentials = credentials
         self.preferences = preferences
         self.libraryDirectory = libraryDirectory
+        #if os(iOS)
         self.radio = radio ?? BluetoothRadio(restorationIdentifier: "dev.h82.plaud.example.bluetooth")
+        #else
+        self.radio = radio ?? BluetoothRadio()
+        #endif
         self.worker = worker
         self.makeLocalLink = makeLocalLink
         automatic = preferences.object(forKey: "automaticDownloads") as? Bool ?? true
@@ -495,9 +501,11 @@ final class AppModel {
         downloadCancellation = cancellation
         transferTask = Task { [self] in
             var resumeImmediately = false
+            #if os(iOS)
             let background = UIApplication.shared.beginBackgroundTask(withName: "Plaud download") { [weak self] in
                 Task { @MainActor in self?.cancelTransfer() }
             }
+            #endif
             let progressTask = Task {
                 while !Task.isCancelled {
                     if transferStopping { client.cancel() }
@@ -509,7 +517,9 @@ final class AppModel {
             }
             defer {
                 progressTask.cancel()
+                #if os(iOS)
                 if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
+                #endif
                 transfer = nil
                 transferRunning = false
                 transferStopping = false
@@ -745,9 +755,13 @@ final class AppModel {
         let directory = try libraryDirectory ?? FileManager.default
             .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("Plaud", isDirectory: true)
+        #if os(iOS)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [
             .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
         ])
+        #else
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        #endif
         return directory
     }
 
