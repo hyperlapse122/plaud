@@ -25,7 +25,7 @@ The Rust test and host crates are internal.
 
 ```toml
 [dependencies]
-plaud-sdk = { git = "https://github.com/hyperlapse122/plaud", tag = "v0.3.0" }
+plaud-sdk = { git = "https://github.com/hyperlapse122/plaud", tag = "v0.4.0" }
 ```
 
 For Android, set `GITHUB_ACTOR` to your GitHub username and `GITHUB_TOKEN` to
@@ -44,7 +44,7 @@ maven {
 }
 ```
 
-Add `implementation("dev.h82.plaud:plaud:0.3.0")` to the app dependencies.
+Add `implementation("dev.h82.plaud:plaud:0.4.0")` to the app dependencies.
 The JVM host test library runs on Apple silicon Macs only.
 
 For iOS 17 and macOS 13 or later, add this SwiftPM dependency and select
@@ -52,7 +52,7 @@ For iOS 17 and macOS 13 or later, add this SwiftPM dependency and select
 slice supports Apple silicon. Build `PlaudHost` locally from `apple/HostTesting`.
 
 ```swift
-.package(url: "https://github.com/hyperlapse122/plaud", exact: "0.3.0")
+.package(url: "https://github.com/hyperlapse122/plaud", exact: "0.4.0")
 ```
 
 ## Build from source
@@ -73,9 +73,9 @@ Omit `--debug` for optimized native libraries. On a Mac with all targets, run `p
 
 | Use | Kotlin | Swift |
 | --- | --- | --- |
-| Production SDK | [Android AAR](android/README.md) `dev.h82.plaud:plaud:0.3.0` | [SwiftPM](apple/README.md) product `Plaud` |
-| Run a device model or control a remote one | `dev.h82.plaud:plaud-testing:0.3.0` | `PlaudTesting` |
-| Host emulator | [JVM](android/host-testing) `dev.h82.plaud:plaud-host-testing:0.3.0` | [macOS package](apple/HostTesting) `PlaudHost` |
+| Production SDK | [Android AAR](android/README.md) `dev.h82.plaud:plaud:0.4.0` | [SwiftPM](apple/README.md) product `Plaud` |
+| Run a device model or control a remote one | `dev.h82.plaud:plaud-testing:0.4.0` | `PlaudTesting` |
+| Host emulator | [JVM](android/host-testing) `dev.h82.plaud:plaud-host-testing:0.4.0` | [macOS package](apple/HostTesting) `PlaudHost` |
 | Example | [Jetpack Compose](android/app) | [SwiftUI](apple/Example) |
 
 Point Maven at the generated `android/build/maven` repository. For SwiftPM, use the `apple` directory inside the extracted `target/dist/PlaudSwiftPackages.zip`. The independent [Android](android/consumer), [JVM](android/host-consumer) and [Swift](apple/Consumer) projects show the dependency declarations. See [SDK and test examples](docs/architecture.md#use-the-native-sdk).
