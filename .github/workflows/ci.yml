@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+env:
+  SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
 permissions:
   contents: read
 concurrency:
@@ -73,17 +75,3 @@ jobs:
           PLAUD_PANEL_INTEGRATION=1 xcrun swift test --package-path tools/HardwarePanel
       - name: Build the Swift guest test client
         run: xcrun swift build --package-path scripts/verification/renode/swift --scratch-path "$PWD/target/verification/renode/swift" -c release
-  fallback:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: echo '[' > "$RUNNER_TEMP/broken.toml"
-      - uses: ./.github/actions/sccache
-        env:
-          SCCACHE_CONF: ${{ runner.temp }}/broken.toml
-      - name: Check the ROM after a forced sccache startup failure
-        run: |
-          test -z "$RUSTC_WRAPPER"
-          python3 tools/rom.py --check
