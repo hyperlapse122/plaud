@@ -1,5 +1,6 @@
 name: Commit policy
 on:
+  workflow_dispatch:
   pull_request:
     types: [opened, edited, reopened, synchronize]
 permissions:
@@ -16,9 +17,10 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then PR_TITLE=$(git log -1 --format=%s); fi
           printf '%s\n' "$PR_TITLE" "$PR_BODY" | python3 scripts/public-check.py --text
           printf '%s\n' "$PR_TITLE" | python3 scripts/check-commits.py
           python3 scripts/check-commits.py --range "$BASE_SHA" "$HEAD_SHA"
