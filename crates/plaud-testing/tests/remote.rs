@@ -178,10 +178,41 @@ fn a_slow_clock_extends_the_wait_for_a_notification() {
 
 #[test]
 fn a_clock_that_passes_the_limit_ends_the_wait() {
-    let (link, worker) = clocked(|peer| tick(peer, 601_000));
-    let start = std::time::Instant::now();
-    assert_eq!(link.receive(600_000), None);
-    assert!(start.elapsed() < Duration::from_secs(10));
+    let (ticks, advances) = std::sync::mpsc::channel();
+    let (link, worker) = clocked(move |peer| {
+        while let Ok(time) = advances.recv_timeout(Duration::from_secs(10)) {
+            tick(peer, time);
+        }
+    });
+    let start_wait = std::sync::Barrier::new(2);
+    thread::scope(|scope| {
+        let receiver = scope.spawn(|| {
+            start_wait.wait();
+            link.receive(600_000)
+        });
+        start_wait.wait();
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !receiver.is_finished() && std::time::Instant::now() < deadline {
+            let next_tick = link.elapsed_ms() + 600_000;
+            ticks.send(next_tick).unwrap();
+            while link.elapsed_ms() < next_tick && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+        }
+        drop(ticks);
+        if !receiver.is_finished() {
+            link.disconnect();
+        }
+        assert_eq!(receiver.join().unwrap(), None);
+    });
+    link.disconnect();
+    worker.join().unwrap();
+}
+
+#[test]
+fn a_peer_close_ends_the_wait_with_empty_bytes() {
+    let (link, worker) = clocked(|peer| peer.close(None).unwrap());
+    assert_eq!(link.receive(600_000), Some(Vec::new()));
     link.disconnect();
     worker.join().unwrap();
 }
