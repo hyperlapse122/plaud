@@ -77,7 +77,7 @@ def swift_package():
     return output
 
 
-def packages():
+def maven_packages():
     version = next(line.split('"')[1] for line in (ROOT / "Cargo.toml").read_text().splitlines()
                    if line.startswith("version = "))
     for name, library in (("plaud", "sdk"), ("plaud-testing", "testing")):
@@ -97,7 +97,6 @@ def packages():
             sys.exit("The JVM test package is missing its native library.")
     yield host
     yield folder / f"plaud-host-testing-{version}-sources.jar"
-    yield swift_package()
 
 
 def check_maven_metadata():
@@ -130,13 +129,22 @@ def check_maven_metadata():
     print("Maven metadata passed the public content check.", flush=True)
 
 
+def check_archives(artifacts):
+    for artifact in artifacts:
+        print(f"Checking {artifact.name}", flush=True)
+        subprocess.run([sys.executable, ROOT / "scripts/public-check.py", "--archive", artifact], check=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--packages", action="store_true", help="inspect the local Maven and Apple packages")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--packages", action="store_true", help="inspect the local Maven and Apple packages")
+    mode.add_argument("--android-packages", action="store_true", help="inspect the local Maven packages")
+    mode.add_argument("--apple-packages", action="store_true", help="inspect the local Swift package archive")
     args = parser.parse_args()
     check_dependencies()
-    if args.packages:
-        for artifact in packages():
-            print(f"Checking {artifact.name}", flush=True)
-            subprocess.run([sys.executable, ROOT / "scripts/public-check.py", "--archive", artifact], check=True)
+    if args.packages or args.android_packages:
+        check_archives(maven_packages())
         check_maven_metadata()
+    if args.packages or args.apple_packages:
+        check_archives([swift_package()])
