@@ -1,7 +1,9 @@
-name: Check local release packages
+name: Publish SDK
 on:
   workflow_dispatch:
+concurrency: publish-sdk
 permissions:
+  actions: read
   contents: read
 jobs:
   package:
@@ -12,6 +14,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Require successful main CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(uname -m)" = arm64
+          gh run list --workflow ci.yml --branch main --commit "$GITHUB_SHA" --status success --json event \
+            --jq '.[].event' | grep -Ex 'push|workflow_dispatch'
       - name: Download from the mirror of Maven Central
         run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
       - uses: actions/setup-java@v5
@@ -40,3 +52,66 @@ jobs:
           test -n "$PUBLIC_CHECK_VALUES"
           python3 scripts/public-check.py --history
           python3 tools/check-sdk.py --packages
+          python3 tools/package-swift.py
+          git add Package.swift apple/Sources/{Plaud,PlaudTesting}/Bindings.swift
+          python3 scripts/public-check.py --staged
+          python3 scripts/public-check.py --archive target/dist/*FFI.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checked-sdk
+          if-no-files-found: error
+          path: |
+            Package.swift
+            apple/Sources/*/Bindings.swift
+            target/dist/*FFI.zip
+            android/build/maven/
+  publish:
+    needs: package
+    permissions:
+      contents: write
+      packages: write
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: checked-sdk
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Publish the checked files
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          bash tools/publish-tag.sh "$version"
+  consumers:
+    needs: publish
+    runs-on: macos-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v4
+      - run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
+      - name: Build registry consumers
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          repository=https://maven.pkg.github.com/hyperlapse122/plaud
+          android/gradlew -p android/host-consumer test -PplaudRepository="$repository"
+          android/gradlew -p android/consumer assembleDebug assembleDebugAndroidTest -PplaudRepository="$repository"
+      - name: Build Git tag consumers
+        run: bash tools/check-tag.sh
