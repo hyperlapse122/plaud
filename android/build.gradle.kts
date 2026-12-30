@@ -11,3 +11,12 @@ val workspacePackage = rootProject.file("../Cargo.toml").readText()
 extra["sdkVersion"] = requireNotNull(Regex("""(?m)^version\s*=\s*"([^"]+)"""").find(workspacePackage)) {
     "Cargo workspace version is missing"
 }.groupValues[1]
+
+subprojects {
+    pluginManager.withPlugin("maven-publish") {
+        tasks.withType<AbstractArchiveTask>().configureEach {
+            isPreserveFileTimestamps = false
+            isReproducibleFileOrder = true
+        }
+    }
+}

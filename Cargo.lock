@@ -1243,7 +1243,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "plaud-account"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "fernet",
@@ -1258,14 +1258,14 @@ dependencies = [
 
 [[package]]
 name = "plaud-bindgen"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "uniffi",
 ]
 
 [[package]]
 name = "plaud-emulator"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1286,7 +1286,7 @@ dependencies = [
 
 [[package]]
 name = "plaud-firmware"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "getrandom 0.4.4",
  "libc",
@@ -1299,7 +1299,7 @@ dependencies = [
 
 [[package]]
 name = "plaud-host"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "plaud-emulator",
  "serde_json",
@@ -1309,7 +1309,7 @@ dependencies = [
 
 [[package]]
 name = "plaud-library"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chacha20",
  "chrono",
@@ -1326,7 +1326,7 @@ dependencies = [
 
 [[package]]
 name = "plaud-model"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "getrandom 0.4.4",
  "plaud-library",
@@ -1339,7 +1339,7 @@ dependencies = [
 
 [[package]]
 name = "plaud-protocol"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -1348,7 +1348,7 @@ dependencies = [
 
 [[package]]
 name = "plaud-sdk"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "aws-lc-rs",
  "chrono",
@@ -1368,7 +1368,7 @@ dependencies = [
 
 [[package]]
 name = "plaud-testing"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",

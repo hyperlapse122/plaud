@@ -68,3 +68,37 @@ xcrun swift build --package-path apple/HostTesting
 ```
 
 Run `python3 tools/bindings.py --help` for the available options.
+
+## Release the SDK
+
+Consumers can [install a published version](../README.md#install-from-a-release)
+without generating bindings. Development builds still use `apple/Package.swift`
+and the local Maven directory.
+
+We use Knope as a single package because it reads Changesets and updates
+`workspace.package.version` directly. Sampo can group unpublished crates with `fixed`, but requires a
+package list to keep their bumps together.
+Release-plz derives notes from commits, while we want authors to write user-facing
+notes in each PR. In a trial, Knope treated a minor change before 1.0 as a
+patch. The maintainer therefore chooses the exact version.
+
+1. Include a Markdown file in `.changeset/` with YAML front matter such as
+   `default: minor` between two lines of `---`, followed by the release note.
+2. Run **Prepare release** on `main`. Enter a version such as `0.4.0-next.0`
+   or `0.4.0`. Prereleases retain the change files. The workflow opens a PR
+   with the changelog, workspace version, lockfile, README and both Gradle
+   consumer versions. It dispatches the commit check and CI explicitly,
+   merges the tested head if main has stayed put, then starts main CI and the
+   mirror. Enable Actions PR creation in repository settings.
+3. After main CI succeeds, run **Publish SDK** on that commit of `main`.
+   The build needs the repository's public-content check secret. It scans
+   the local packages, then creates and checks the two XCFramework ZIPs.
+   The publish job adds the root manifest, checksums and generated Swift
+   sources in a child commit reachable through the version tag only.
+   It publishes the ZIPs on GitHub Releases and the checked Maven files
+   on GitHub Packages. The host JAR contains only the runner's macOS arm64
+   library. The final job builds fresh consumers against the public URLs.
+4. If publishing or installation fails, choose **Re-run failed jobs** on the
+   same run. This reuses the checked artifact. Never move a published tag
+   or replace different bytes under the same version. For a code change
+   after publication, prepare a new version.

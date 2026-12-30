@@ -2,7 +2,7 @@
 
 Plaud is an unofficial Rust SDK for the Plaud Note Pro, with Kotlin and Swift bindings. It connects over Bluetooth LE, controls recordings, streams live audio, and downloads and verifies local copies. Plaud does not endorse or support this project.
 
-**Unreleased. For Note Pro protocol v20.** The [earlier physical tests](docs/verification-results.md) used V67585. With the [original update file](docs/firmware.md), the unmodified application boots in Renode on a board and chip ROM that we wrote. It draws its screens, records to a file and refuses a phone without a valid account signature. With an owner's account, the SDK records on it, downloads and deletes. Read what is [ours and what is not](docs/renode.md#v67585-board) and the [verification results](docs/verification.md).
+**For Note Pro protocol v20.** The [earlier physical tests](docs/verification-results.md) used V67585. With the [original update file](docs/firmware.md), the unmodified application boots in Renode on a board and chip ROM that we wrote. It draws its screens, records to a file and refuses a phone without a valid account signature. With an owner's account, the SDK records on it, downloads and deletes. Read what is [ours and what is not](docs/renode.md#v67585-board) and the [verification results](docs/verification.md).
 
 ## Start without a recorder
 
@@ -17,7 +17,45 @@ The second command starts an isolated model and prints the connection details. K
 
 On macOS, run `xcrun swift run --package-path tools/HardwarePanel` in a second terminal. The [hardware panel](tools/HardwarePanel/README.md) lets you press Record, mark highlights, wake the display and change power inputs on the model. Its Firmware tab boots a local file and shows the picture of the application. The two tabs have separate recorders.
 
-## Build or consume a package
+## Install from a release
+
+Use the version from a [published tag](https://github.com/hyperlapse122/plaud/releases).
+For Rust, add the public crate to `Cargo.toml`. Cargo pins this tag. Edit it to upgrade.
+The Rust test and host crates are internal.
+
+```toml
+[dependencies]
+plaud-sdk = { git = "https://github.com/hyperlapse122/plaud", tag = "v0.4.0" }
+```
+
+For Android, set `GITHUB_ACTOR` to your GitHub username and `GITHUB_TOKEN` to
+a classic personal access token with `read:packages`. GitHub Packages requires
+authentication even for public packages. Add this repository under
+`dependencyResolutionManagement.repositories` in `settings.gradle.kts`.
+
+```kotlin
+maven {
+    url = uri("https://maven.pkg.github.com/hyperlapse122/plaud")
+    content { includeGroup("dev.h82.plaud") }
+    credentials {
+        username = System.getenv("GITHUB_ACTOR")
+        password = System.getenv("GITHUB_TOKEN")
+    }
+}
+```
+
+Add `implementation("dev.h82.plaud:plaud:0.4.0")` to the app dependencies.
+The JVM host test library runs on Apple silicon Macs only.
+
+For iOS 17 and macOS 13 or later, add this SwiftPM dependency and select
+`Plaud` or `PlaudTesting`. SwiftPM downloads the XCFrameworks. The macOS
+slice supports Apple silicon. Build `PlaudHost` locally from `apple/HostTesting`.
+
+```swift
+.package(url: "https://github.com/hyperlapse122/plaud", exact: "0.4.0")
+```
+
+## Build from source
 
 Install the [platform prerequisites](docs/build.md) first. For Android, use JDK 21, Android SDK 36, Build Tools 36.0.0 and NDK 29.0.14206865. For Apple platforms, select Xcode and install XcodeGen. Run these commands at the repository root.
 
@@ -35,9 +73,9 @@ Omit `--debug` for optimized native libraries. On a Mac with all targets, run `p
 
 | Use | Kotlin | Swift |
 | --- | --- | --- |
-| Production SDK | [Android AAR](android/README.md) `dev.h82.plaud:plaud:0.3.0` | [SwiftPM](apple/README.md) product `Plaud` |
-| Run a device model or control a remote one | `dev.h82.plaud:plaud-testing:0.3.0` | `PlaudTesting` |
-| Host emulator | [JVM](android/host-testing) `dev.h82.plaud:plaud-host-testing:0.3.0` | [macOS package](apple/HostTesting) `PlaudHost` |
+| Production SDK | [Android AAR](android/README.md) `dev.h82.plaud:plaud:0.4.0` | [SwiftPM](apple/README.md) product `Plaud` |
+| Run a device model or control a remote one | `dev.h82.plaud:plaud-testing:0.4.0` | `PlaudTesting` |
+| Host emulator | [JVM](android/host-testing) `dev.h82.plaud:plaud-host-testing:0.4.0` | [macOS package](apple/HostTesting) `PlaudHost` |
 | Example | [Jetpack Compose](android/app) | [SwiftUI](apple/Example) |
 
 Point Maven at the generated `android/build/maven` repository. For SwiftPM, use the `apple` directory inside the extracted `target/dist/PlaudSwiftPackages.zip`. The independent [Android](android/consumer), [JVM](android/host-consumer) and [Swift](apple/Consumer) projects show the dependency declarations. See [SDK and test examples](docs/architecture.md#use-the-native-sdk).
