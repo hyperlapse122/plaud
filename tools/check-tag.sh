@@ -33,4 +33,4 @@ let package = Package(
 )
 EOF
 swift run Consumer
-xcodebuild -scheme Consumer -destination 'generic/platform=iOS Simulator' build
+xcodebuild -scheme SwiftConsumer -destination 'generic/platform=iOS Simulator' build

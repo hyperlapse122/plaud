@@ -108,3 +108,8 @@ patch. The maintainer therefore chooses the exact version.
    and consumer retries use the existing release. Never move a published tag
    or replace different bytes under the same version. For a code change
    after publication, prepare a new version.
+
+To retest a published version after fixing a consumer check, run **Verify
+published SDK** on a branch whose workspace version matches the release.
+The three jobs install from GitHub Packages and the Git tag in parallel.
+They have read access only and cannot republish the packages.
