@@ -1,6 +1,11 @@
 import Foundation
 import CoreBluetooth
 
+public extension Gatt {
+    /// The real clock. Only a link to an emulated recorder supplies another one.
+    func elapsedMs() -> UInt64 { DispatchTime.now().uptimeNanoseconds / 1_000_000 }
+}
+
 /// A subscribed CoreBluetooth connection. SDK calls may block on a worker queue.
 public final class BluetoothGatt: Gatt, @unchecked Sendable {
     private let condition = NSCondition()

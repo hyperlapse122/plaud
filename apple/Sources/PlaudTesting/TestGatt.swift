@@ -11,5 +11,6 @@ public final class TestGatt: Gatt, @unchecked Sendable {
 
     public func write(data: Data) -> Bool { link.write(data: data) }
     public func receive(timeoutMs: UInt32) -> Data? { link.receive(timeoutMs: timeoutMs) }
+    public func elapsedMs() -> UInt64 { link.elapsedMs() }
     public func disconnect() { link.disconnect() }
 }

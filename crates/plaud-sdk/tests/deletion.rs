@@ -72,6 +72,10 @@ impl Gatt for Adapter {
         Some(reply)
     }
 
+    fn elapsed_ms(&self) -> u64 {
+        self.1.elapsed_ms()
+    }
+
     fn disconnect(&self) {
         self.1.disconnect()
     }

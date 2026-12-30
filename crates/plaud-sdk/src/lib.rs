@@ -21,6 +21,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex, MutexGuard,
     },
+    time::Duration,
 };
 
 uniffi::setup_scaffolding!();
@@ -114,6 +115,8 @@ pub fn note_pro(manufacturer_data: Vec<u8>) -> Option<Advertisement> {
 pub trait Gatt: Send + Sync {
     fn write(&self, data: Vec<u8>) -> bool;
     fn receive(&self, timeout_ms: u32) -> Option<Vec<u8>>;
+    /// Milliseconds on the steady clock that `receive` waits with, from any starting point.
+    fn elapsed_ms(&self) -> u64;
     fn disconnect(&self);
 }
 
@@ -147,6 +150,10 @@ impl wire::Transport for Link {
             Some(data) if data.is_empty() => Err("Disconnected".into()),
             Some(data) => Ok(Some((wire::GATT_NOTIFY_UUID.to_owned(), data))),
         }
+    }
+
+    fn elapsed(&self) -> Duration {
+        Duration::from_millis(self.0.as_ref().map_or(0, |link| link.elapsed_ms()))
     }
 
     fn disconnect(&mut self) {

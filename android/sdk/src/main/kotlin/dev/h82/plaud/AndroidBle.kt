@@ -321,6 +321,8 @@ private class AndroidGatt : BluetoothGattCallback(), Gatt {
         }
     }
 
+    override fun elapsedMs(): ULong = TimeUnit.NANOSECONDS.toMillis(System.nanoTime()).toULong()
+
     override fun disconnect() = closeLink()
 
     private fun closeLink(connectError: IOException? = null) {

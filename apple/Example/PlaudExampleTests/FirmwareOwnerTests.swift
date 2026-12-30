@@ -19,6 +19,7 @@ private final class BoardLink: RecorderLink, @unchecked Sendable {
         if data?.isEmpty == true { lock.withLock { closed = true } }
         return data
     }
+    func elapsedMs() -> UInt64 { link.elapsedMs() }
     func disconnect() {
         lock.withLock { closed = true }
         link.disconnect()
@@ -27,6 +28,35 @@ private final class BoardLink: RecorderLink, @unchecked Sendable {
 
 private final class Quiet: ScanObserver, @unchecked Sendable {
     func unavailable() {}
+}
+
+/// Counts in the time of the board, which passes slower than real time on a busy host.
+@MainActor
+private final class BoardClock {
+    private struct Status: Decodable { let timeMs: UInt64 }
+    private struct Stopped: Error {}
+    private let bridge: Bridge
+    private var time: UInt64 = 0
+    private var changed = ContinuousClock.now
+
+    init(_ bridge: Bridge) { self.bridge = bridge }
+
+    func now() async throws -> UInt64 {
+        let bridge = self.bridge
+        let status = await Task.detached { bridge.status() }.value
+        if let read = try? JSONDecoder().decode(Status.self, from: Data(status.utf8)).timeMs, read != time {
+            time = read
+            changed = .now
+        } else if ContinuousClock.now - changed > .seconds(30) {
+            throw Stopped()
+        }
+        return time
+    }
+
+    func pass(milliseconds: UInt64) async throws {
+        let end = try await now() + milliseconds
+        while try await now() < end { try await Task.sleep(for: .milliseconds(100)) }
+    }
 }
 
 /// Replaces the radio of the phone with the link to the board. The account, the SDK and the library are the real ones.
@@ -80,10 +110,13 @@ final class FirmwareOwnerTests: XCTestCase {
         let step: String
     }
 
-    private func until(_ step: String, _ app: AppModel, _ ready: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(90)
+    private func until(_ step: String, _ app: AppModel, _ clock: BoardClock, _ ready: () -> Bool) async throws {
+        let deadline = try await clock.now() + 90_000
+        var checks = 0
         while !ready() {
-            if ContinuousClock.now >= deadline {
+            checks += 1
+            // The clock comes with the whole log of the board, so read it only twice a second.
+            if checks % 10 == 0, try await clock.now() >= deadline {
                 let problems = [app.problem, app.listProblem, app.transferProblem, app.monitorProblem].compactMap(\.self)
                 throw Timeout(step: "\(step): \(app.connection), \(app.status?.phase ?? "no status"), \(problems)")
             }
@@ -107,6 +140,7 @@ final class FirmwareOwnerTests: XCTestCase {
         let credentials = Credentials(account: name)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let bridge = try Bridge(url: configuration.url, token: configuration.token)
+        let clock = BoardClock(bridge)
         let radio = BoardRadio(configuration: configuration, bridge: bridge)
         let app = AppModel(credentials: credentials, preferences: preferences, libraryDirectory: directory, radio: radio)
         addTeardownBlock {
@@ -125,11 +159,11 @@ final class FirmwareOwnerTests: XCTestCase {
                              responseKey: secret("PLAUD_RESPONSE_KEY_FILE"))
         XCTAssertTrue(app.needsDevice)
         app.search()
-        try await until("Discover", app) { !app.nearby.isEmpty }
+        try await until("Discover", app, clock) { !app.nearby.isEmpty }
         let device = try XCTUnwrap(app.nearby.first)
         XCTAssertEqual(device.advertisement.bound, true)
         app.choose(device, allowRegistration: false)
-        try await until("Connect", app) { app.connection == .connected && app.isIdle }
+        try await until("Connect", app, clock) { app.connection == .connected && app.isIdle }
         XCTAssertEqual(app.status?.firmware, 67585)
         XCTAssertEqual(app.status?.battery, 80)
         XCTAssertTrue(app.recordings.isEmpty)
@@ -138,9 +172,9 @@ final class FirmwareOwnerTests: XCTestCase {
         XCTAssertEqual(app.status?.phase, "recording")
         let first = try XCTUnwrap(app.status?.sessionId)
         app.listen()
-        try await until("Hear live audio", app) { app.monitorPlaying }
+        try await until("Hear live audio", app, clock) { app.monitorPlaying }
         app.stopListening()
-        try await until("Stop listening", app) { !app.monitoring }
+        try await until("Stop listening", app, clock) { !app.monitoring }
         XCTAssertNil(app.monitorProblem)
         try await app.recordingCommand { try $0.pauseRecording() }
         XCTAssertEqual(app.status?.phase, "paused")
@@ -150,15 +184,15 @@ final class FirmwareOwnerTests: XCTestCase {
         func downloaded(_ id: UInt32) -> Bool {
             app.isIdle && !app.transferRunning && app.recordings.contains { $0.sessionId == id && $0.playbackPath != nil }
         }
-        try await until("Download the first recording", app) { downloaded(first) }
+        try await until("Download the first recording", app, clock) { downloaded(first) }
 
         await board("press_record")
-        try await until("Record with the button", app) { app.status?.phase == "recording" }
+        try await until("Record with the button", app, clock) { app.status?.phase == "recording" }
         let second = try XCTUnwrap(app.status?.sessionId)
         // The application deletes a recording of less than about a second.
-        try await Task.sleep(for: .seconds(3))
+        try await clock.pass(milliseconds: 3_000)
         await board("press_record")
-        try await until("Download the second recording", app) { downloaded(second) }
+        try await until("Download the second recording", app, clock) { downloaded(second) }
         let copies = try await app.verifiedCopies()
         XCTAssertEqual(Set(copies), [first, second])
 
@@ -168,11 +202,11 @@ final class FirmwareOwnerTests: XCTestCase {
         try await app.changeStatus { try $0.setDeviceName(name: "Desk recorder") }
         XCTAssertEqual(app.status?.name, "Desk recorder")
         await board("set_charging", #"{"on":true}"#)
-        try await until("Charge", app) { app.status?.charging == true }
+        try await until("Charge", app, clock) { app.status?.charging == true }
 
         await board("drop_link")
-        try await until("Notice the lost connection", app) { app.connection != .connected }
-        try await until("Reconnect", app) { app.connection == .connected && app.isIdle }
+        try await until("Notice the lost connection", app, clock) { app.connection != .connected }
+        try await until("Reconnect", app, clock) { app.connection == .connected && app.isIdle }
         XCTAssertEqual(app.status?.name, "Desk recorder")
         XCTAssertEqual(radio.connections, 2)
 

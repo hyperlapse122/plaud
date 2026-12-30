@@ -23,6 +23,9 @@ impl Gatt for Adapter {
         }
         self.transport.receive(timeout_ms)
     }
+    fn elapsed_ms(&self) -> u64 {
+        self.transport.elapsed_ms()
+    }
     fn disconnect(&self) {
         self.transport.disconnect()
     }

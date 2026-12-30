@@ -46,6 +46,8 @@ struct Connection {
     phone: Phone,
     mtu: usize,
     subscribed: bool,
+    /// The last time of the board that the phone knows.
+    time: Option<u64>,
 }
 
 pub(crate) enum Backend {
@@ -86,6 +88,14 @@ impl Backend {
     pub fn screen(&self) -> Option<Vec<u8>> {
         match self {
             Self::Firmware(recorder) => recorder.screen().map(|screen| firmware::bitmap(&screen)),
+            Self::Model(_) | Self::Guest(_) => None,
+        }
+    }
+
+    /// The clock of a device whose time does not pass at the speed of the host.
+    fn time(&self) -> Option<u64> {
+        match self {
+            Self::Firmware(recorder) => Some(firmware::millis(recorder.time())),
             Self::Model(_) | Self::Guest(_) => None,
         }
     }
@@ -171,15 +181,17 @@ impl Device {
 
     // Drain the model even with no subscriber so deadlines and event history keep advancing.
     pub fn drain(&mut self, last_event: u64) -> u64 {
+        // Read the clock first. The phone must not see a time before the packets that preceded it.
+        let time = self.backend.time();
         let mut packets = self.backend.drain();
         let ended = !self.backend.connected();
         if ended {
             // A packet can arrive with the end of the connection, after the first call.
             packets.extend(self.backend.drain());
         }
-        if let Some(connection) = &self.connection {
+        if let Some(connection) = &mut self.connection {
+            let mut messages = Vec::with_capacity(packets.len() + 1);
             if connection.subscribed {
-                let mut notifications = Vec::with_capacity(packets.len());
                 for mut data in packets {
                     let limit = connection.mtu - ATT_HEADER_SIZE;
                     if data.len() > limit {
@@ -188,7 +200,7 @@ impl Device {
                         }
                         data.truncate(limit);
                     }
-                    notifications.push(json!({
+                    messages.push(json!({
                         "type": "notification",
                         "connectionId": connection.id,
                         "service": SERVICE,
@@ -196,8 +208,16 @@ impl Device {
                         "data": STANDARD.encode(data)
                     }));
                 }
-                connection.phone.send(notifications);
             }
+            if time != connection.time {
+                connection.time = time;
+                messages.push(json!({
+                    "type": "clock",
+                    "connectionId": connection.id,
+                    "timeMs": time
+                }));
+            }
+            connection.phone.send(messages);
         }
 
         let events = self
@@ -282,11 +302,16 @@ impl Device {
                 let id = self.next_id.to_string();
                 response["connectionId"] = json!(id);
                 response["mtu"] = json!(MIN_MTU);
+                let time = self.backend.time();
+                if let Some(time) = time {
+                    response["timeMs"] = json!(time);
+                }
                 self.connection = Some(Connection {
                     id,
                     phone: phone.clone(),
                     mtu: MIN_MTU,
                     subscribed: false,
+                    time,
                 });
             }
             Request::Disconnect(id) => {

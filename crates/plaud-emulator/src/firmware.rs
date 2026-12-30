@@ -1,13 +1,20 @@
 //! The HTTP view of a recorder whose application runs in Renode.
 
+use std::time::Duration;
+
 use plaud_firmware::{Recorder, Screen};
 use serde_json::{json, Value};
+
+pub(crate) fn millis(time: Duration) -> u64 {
+    time.as_millis() as u64
+}
 
 pub(crate) fn status(recorder: &Recorder) -> Value {
     let screen = recorder.screen();
     json!({
         "backend": "firmware",
         "running": recorder.running(),
+        "timeMs": millis(recorder.time()),
         "advertising": recorder.advertisement().is_some(),
         "connection": if recorder.connected() { "connected" } else { "none" },
         "battery": { "level": recorder.battery(), "charging": recorder.charging() },

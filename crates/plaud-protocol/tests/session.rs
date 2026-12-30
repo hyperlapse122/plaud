@@ -2,7 +2,9 @@ mod common;
 
 use std::{
     collections::VecDeque,
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
+    thread,
+    time::{Duration, Instant},
 };
 
 use plaud_protocol::{
@@ -29,6 +31,10 @@ struct Device {
     transfer_gap: bool,
     transfer_stops: usize,
     received: Vec<Vec<u8>>,
+    /// The clock of the device, if it has its own.
+    time: Option<Duration>,
+    /// The real time and the time of the device that pass before each notification.
+    delay: (Duration, Duration),
 }
 
 impl Device {
@@ -162,6 +168,8 @@ impl Device {
     }
 }
 
+static EPOCH: LazyLock<Instant> = LazyLock::new(Instant::now);
+
 #[derive(Clone, Default)]
 struct Link(Arc<Mutex<Device>>);
 
@@ -206,7 +214,18 @@ impl Transport for Link {
     }
 
     fn read(&mut self, _timeout_ms: u32) -> Result<Option<(String, Vec<u8>)>, String> {
-        self.0.lock().unwrap().incoming.pop_front().transpose()
+        let mut device = self.0.lock().unwrap();
+        thread::sleep(device.delay.0);
+        let passed = device.delay.1;
+        if let Some(time) = &mut device.time {
+            *time += passed;
+        }
+        device.incoming.pop_front().transpose()
+    }
+
+    fn elapsed(&self) -> Duration {
+        let time = self.0.lock().unwrap().time;
+        time.unwrap_or_else(|| EPOCH.elapsed())
     }
 
     fn disconnect(&mut self) {
@@ -291,6 +310,28 @@ fn an_unanswered_command_and_failed_write_allow_a_later_request() {
     link.0.lock().unwrap().reject_write = false;
     assert_eq!(session.get_battery().unwrap().level, 82);
     assert_eq!(session.read_setting(27).unwrap().value, 2);
+}
+
+#[test]
+fn a_deadline_passes_on_the_clock_of_the_transport() {
+    let milliseconds = Duration::from_millis;
+    // Two other notifications arrive before the reply to command 9.
+    for (real, device, answered) in [(40, 1, true), (0, 60, false)] {
+        let link = Link::default();
+        let mut session = open(&link);
+        while session.poll_event(0).unwrap().is_some() {}
+        {
+            let mut state = link.0.lock().unwrap();
+            state.time = Some(milliseconds(1_000));
+            state.delay = (milliseconds(real), milliseconds(device));
+        }
+        let reply = session.request(9, 9, &[], 100);
+        if answered {
+            assert_eq!(cmd::payload_of(&reply.unwrap()), [0, 82]);
+        } else {
+            assert!(matches!(reply, Err(Error::Timeout { .. })), "{reply:?}");
+        }
+    }
 }
 
 #[test]

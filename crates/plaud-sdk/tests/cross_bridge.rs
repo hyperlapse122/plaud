@@ -14,6 +14,10 @@ impl Gatt for GattAdapter {
         self.0.receive(timeout_ms)
     }
 
+    fn elapsed_ms(&self) -> u64 {
+        self.0.elapsed_ms()
+    }
+
     fn disconnect(&self) {
         self.0.disconnect();
     }

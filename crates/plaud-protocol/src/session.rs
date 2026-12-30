@@ -1,5 +1,6 @@
 use std::{
     collections::VecDeque,
+    sync::LazyLock,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -26,6 +27,13 @@ pub trait Transport: Send {
     /// the wait expires, or `Err` when the underlying connection is lost. A zero wait polls.
     fn read(&mut self, timeout_ms: u32) -> Result<Option<(String, Vec<u8>)>, String>;
 
+    /// The time on the steady clock that `read` waits with. A session measures its deadlines
+    /// on this clock, so an emulated recorder that runs slower than real time can supply its own.
+    fn elapsed(&self) -> Duration {
+        static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+        START.elapsed()
+    }
+
     fn disconnect(&mut self);
 }
 
@@ -36,26 +44,26 @@ pub struct SessionOptions {
 }
 
 struct Deadline {
-    start: Instant,
+    start: Duration,
     timeout_ms: u32,
     first: bool,
 }
 
 impl Deadline {
-    fn new(timeout_ms: u32) -> Self {
+    fn new(now: Duration, timeout_ms: u32) -> Self {
         Self {
-            start: Instant::now(),
+            start: now,
             timeout_ms,
             first: true,
         }
     }
 
-    fn remaining(&mut self) -> Option<u32> {
+    fn remaining(&mut self, now: Duration) -> Option<u32> {
         if std::mem::take(&mut self.first) && self.timeout_ms == 0 {
             return Some(0);
         }
         let duration = Duration::from_millis(u64::from(self.timeout_ms));
-        let remaining = duration.checked_sub(self.start.elapsed())?;
+        let remaining = duration.checked_sub(now.saturating_sub(self.start))?;
         let milliseconds = remaining.as_nanos().div_ceil(1_000_000);
         Some(milliseconds as u32)
     }
@@ -155,6 +163,10 @@ impl Session {
         }
     }
 
+    fn deadline(&self, timeout_ms: u32) -> Deadline {
+        Deadline::new(self.transport.elapsed(), timeout_ms)
+    }
+
     fn check_open(&self) -> Result<(), Error> {
         self.closed.clone().map_or(Ok(()), Err)
     }
@@ -168,7 +180,7 @@ impl Session {
 
     fn read_notification(&mut self, timeout: &mut Deadline) -> Result<Option<Vec<u8>>, Error> {
         self.check_open()?;
-        while let Some(remaining) = timeout.remaining() {
+        while let Some(remaining) = timeout.remaining(self.transport.elapsed()) {
             match self.transport.read(remaining) {
                 Ok(Some((uuid, packet))) if uuid.eq_ignore_ascii_case(GATT_NOTIFY_UUID) => {
                     return Ok(Some(packet));
@@ -202,7 +214,7 @@ impl Session {
         waiting_for: &str,
         accepts_signature: bool,
     ) -> Result<Vec<u8>, Error> {
-        let mut deadline = Deadline::new(timeout_ms);
+        let mut deadline = self.deadline(timeout_ms);
         while let Some(packet) = self.read_notification(&mut deadline)? {
             if packet.len() >= 2 {
                 let kind = read_u16(&packet, 0);
@@ -269,7 +281,7 @@ impl Session {
         timeout_ms: u32,
         matches: impl Fn(&[u8]) -> bool,
     ) -> Result<Vec<u8>, Error> {
-        let mut deadline = Deadline::new(timeout_ms);
+        let mut deadline = self.deadline(timeout_ms);
         self.send(request, payload)?;
         self.wait_for_reply(response, &mut deadline, matches)?
             .ok_or_else(|| deadline.timeout(format!("reply to command {request}")))
@@ -349,7 +361,7 @@ impl Session {
     /// Returns one push frame and processes any acknowledgments due before it.
     pub fn poll_event(&mut self, timeout_ms: u32) -> Result<Option<Vec<u8>>, Error> {
         self.check_open()?;
-        let mut deadline = Deadline::new(timeout_ms);
+        let mut deadline = self.deadline(timeout_ms);
         loop {
             if let Some(event) = self.events.pop_front() {
                 return Ok(Some(event));
@@ -436,7 +448,7 @@ impl Session {
         self.last_list_request = Some(request_id);
 
         let command = &cmd::LIST_RECORDINGS;
-        let mut deadline = Deadline::new(COMMAND_TIMEOUT_MS);
+        let mut deadline = self.deadline(COMMAND_TIMEOUT_MS);
         self.send(command.request, &cmd::list_recordings_payload(request_id))?;
         let mut entries = Vec::new();
         let mut total = None;
@@ -459,7 +471,7 @@ impl Session {
             }
             if !part.entries.is_empty() {
                 entries.extend(part.entries);
-                deadline = Deadline::new(COMMAND_TIMEOUT_MS);
+                deadline = self.deadline(COMMAND_TIMEOUT_MS);
             }
             if entries.len() == expected {
                 return Ok(entries);
@@ -525,7 +537,7 @@ impl Session {
         &mut self,
         mut cancelled: Option<&mut dyn FnMut() -> bool>,
     ) -> Result<Option<RecordingChunk>, Error> {
-        let mut deadline = Deadline::new(RECORDING_TIMEOUT_MS);
+        let mut deadline = self.deadline(RECORDING_TIMEOUT_MS);
         loop {
             if cancelled.as_mut().is_some_and(|cancelled| cancelled()) {
                 return Err(Error::TransferAborted);
@@ -540,9 +552,9 @@ impl Session {
             }
             let frame = if cancelled.is_some() {
                 let remaining = deadline
-                    .remaining()
+                    .remaining(self.transport.elapsed())
                     .ok_or_else(|| deadline.timeout("recording data"))?;
-                let mut interval = Deadline::new(remaining.min(CANCELLATION_POLL_MS));
+                let mut interval = self.deadline(remaining.min(CANCELLATION_POLL_MS));
                 let Some(frame) = self.read_frame(&mut interval)? else {
                     continue;
                 };

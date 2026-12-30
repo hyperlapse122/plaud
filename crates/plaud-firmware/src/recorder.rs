@@ -211,6 +211,11 @@ impl Recorder {
         !self.link.reported().ended
     }
 
+    /// The virtual time since the board started. It passes slower than real time on a busy host.
+    pub fn time(&self) -> Duration {
+        self.link.reported().time
+    }
+
     /// The manufacturer data that the recorder advertises, if it does.
     pub fn advertisement(&self) -> Option<Vec<u8>> {
         let reported = self.link.reported();
@@ -379,6 +384,19 @@ mod tests {
         assert_eq!(std::fs::read(&document).unwrap(), b"keep me");
     }
 
+    /// Waits for five seconds of the board. The real limit applies only if its clock stops.
+    fn soon(recorder: &Recorder, check: impl Fn(&crate::link::Reported) -> bool) -> bool {
+        let end = recorder.time() + Duration::from_secs(5);
+        let result =
+            recorder
+                .link
+                .wait(Duration::from_secs(120), |reported| match check(reported) {
+                    true => Some(true),
+                    false => (reported.time >= end).then_some(false),
+                });
+        result.expect("the clock of the board stopped")
+    }
+
     #[test]
     #[ignore = "requires Renode and a local PLAUD_NOTE_PRO_FIRMWARE file, see docs/firmware.md"]
     fn nothing_answers_a_phone_while_the_processor_is_halted() {
@@ -388,21 +406,14 @@ mod tests {
         // It also ends a silent connection, but only after 15 seconds.
         let answers = |recorder: &mut Recorder| {
             recorder.write(&[0x10, 0xfe, 1, 0, 0]).unwrap();
-            recorder
-                .link
-                .wait(Duration::from_secs(5), |reported| {
-                    (reported.phone == Phone::Absent || !reported.notifications.is_empty())
-                        .then_some(())
-                })
-                .is_some()
+            soon(recorder, |reported| {
+                reported.phone == Phone::Absent || !reported.notifications.is_empty()
+            })
         };
         let connect = |recorder: &mut Recorder| {
-            recorder
-                .link
-                .wait(Duration::from_secs(5), |reported| {
-                    reported.advertisement().is_some().then_some(())
-                })
-                .unwrap();
+            assert!(soon(recorder, |reported| reported
+                .advertisement()
+                .is_some()));
             recorder.connect().unwrap();
             recorder.set_mtu(512).unwrap();
             recorder.subscribe(true).unwrap();

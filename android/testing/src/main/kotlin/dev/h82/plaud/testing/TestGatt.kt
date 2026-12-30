@@ -6,5 +6,6 @@ import dev.h82.plaud.Gatt
 class TestGatt(private val link: TestLink) : Gatt {
     override fun write(data: ByteArray): Boolean = link.write(data)
     override fun receive(timeoutMs: UInt): ByteArray? = link.receive(timeoutMs)
+    override fun elapsedMs(): ULong = link.elapsedMs()
     override fun disconnect() = link.disconnect()
 }

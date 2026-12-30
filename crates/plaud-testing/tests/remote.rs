@@ -121,6 +121,71 @@ fn disconnect_interrupts_an_unanswered_write_and_bounds_teardown() {
     worker.join().unwrap();
 }
 
+/// Opens a link to a device whose clock shows one second, then runs `script`.
+fn clocked(script: impl FnOnce(&mut Peer) + Send + 'static) -> (TestLink, thread::JoinHandle<()>) {
+    let (url, worker) = serve(move |mut peer| {
+        let id = request(&mut peer, "connect");
+        send(
+            &mut peer,
+            json!({
+                "type":"response","requestId":id,"command":"connect",
+                "connectionId":"1","mtu":23,"timeMs":1000
+            }),
+        );
+        for command in ["request_mtu", "subscribe"] {
+            let id = request(&mut peer, command);
+            send(
+                &mut peer,
+                json!({"type":"response","requestId":id,"command":command,"mtu":517}),
+            );
+        }
+        script(&mut peer);
+        while peer.read().is_ok() {}
+    });
+    (TestLink::remote(url, "token".into()).unwrap(), worker)
+}
+
+fn tick(peer: &mut Peer, time: u64) {
+    send(
+        peer,
+        json!({"type":"clock","connectionId":"1","timeMs":time}),
+    );
+}
+
+#[test]
+fn a_slow_clock_extends_the_wait_for_a_notification() {
+    let (link, worker) = clocked(|peer| {
+        // The reply takes 90 ms of the device and more than twice as long in real time.
+        for time in [1030, 1060, 1090] {
+            thread::sleep(Duration::from_millis(80));
+            tick(peer, time);
+        }
+        send(
+            peer,
+            json!({
+                "type":"notification","connectionId":"1","data":"Bwg=",
+                "service":"00001910-0000-1000-8000-00805f9b34fb",
+                "characteristic":"00002bb0-0000-1000-8000-00805f9b34fb"
+            }),
+        );
+    });
+    assert_eq!(link.elapsed_ms(), 1000);
+    assert_eq!(link.receive(100), Some(vec![7, 8]));
+    assert_eq!(link.elapsed_ms(), 1090);
+    link.disconnect();
+    worker.join().unwrap();
+}
+
+#[test]
+fn a_clock_that_passes_the_limit_ends_the_wait() {
+    let (link, worker) = clocked(|peer| tick(peer, 601_000));
+    let start = std::time::Instant::now();
+    assert_eq!(link.receive(600_000), None);
+    assert!(start.elapsed() < Duration::from_secs(10));
+    link.disconnect();
+    worker.join().unwrap();
+}
+
 struct ScanEvents(std::sync::mpsc::Sender<()>);
 
 impl ScanObserver for ScanEvents {

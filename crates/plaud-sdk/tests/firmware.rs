@@ -22,6 +22,10 @@ impl Gatt for GattAdapter {
         self.0.receive(timeout_ms)
     }
 
+    fn elapsed_ms(&self) -> u64 {
+        self.0.elapsed_ms()
+    }
+
     fn disconnect(&self) {
         self.0.disconnect();
     }
@@ -40,14 +44,45 @@ fn boot(options: Options, sound: &[u8]) -> (Server, Vec<u8>) {
 
 /// Connects as soon as the recorder advertises, which takes a moment after a connection.
 fn link(server: &Server) -> Box<GattAdapter> {
-    let end = Instant::now() + Duration::from_secs(10);
+    let link = within(server, 10, "the recorder accepts a phone", || {
+        TestLink::remote(server.url(), server.token()).ok()
+    });
+    Box::new(GattAdapter(Arc::new(link)))
+}
+
+fn time(server: &Server) -> u64 {
+    server.status()["timeMs"].as_u64().unwrap()
+}
+
+/// Repeats `attempt` for some seconds of the board, which pass slower than real time on a busy host.
+fn within<T>(
+    server: &Server,
+    seconds: u64,
+    what: &str,
+    mut attempt: impl FnMut() -> Option<T>,
+) -> T {
+    let end = time(server) + seconds * 1000;
+    let mut last = (time(server), Instant::now());
     loop {
-        match TestLink::remote(server.url(), server.token()) {
-            Ok(link) => return Box::new(GattAdapter(Arc::new(link))),
-            Err(error) if Instant::now() > end => panic!("{error}"),
-            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+        if let Some(value) = attempt() {
+            return value;
         }
+        let now = time(server);
+        assert!(now < end, "too late: {what}");
+        if now != last.0 {
+            last = (now, Instant::now());
+        }
+        let still = last.1.elapsed();
+        assert!(still < Duration::from_secs(30), "the board stopped: {what}");
+        std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+fn pass(server: &Server, seconds: u64) {
+    let end = time(server) + seconds * 1000;
+    within(server, seconds + 1, "time passes", || {
+        (time(server) >= end).then_some(())
+    });
 }
 
 #[test]
@@ -116,7 +151,7 @@ fn the_owner_controls_the_application_after_its_signature_check() {
     assert_eq!((status.battery, status.charging), (Some(80), false));
 
     assert_eq!(client.start_recording().expect("start").phase, "recording");
-    std::thread::sleep(Duration::from_secs(2));
+    pass(&server, 2);
     assert!(client.monitor(1).expect("listen").starts_with(b"OggS"));
     assert_eq!(client.pause_recording().expect("pause").phase, "paused");
     assert_eq!(
@@ -131,11 +166,11 @@ fn the_owner_controls_the_application_after_its_signature_check() {
             .unwrap()
     };
     press();
-    let second = until_phase(&client, "recording").session_id;
+    let second = until_phase(&server, &client, "recording").session_id;
     // The application deletes a recording of less than about a second.
-    std::thread::sleep(Duration::from_secs(3));
+    pass(&server, 3);
     press();
-    until_phase(&client, "idle");
+    until_phase(&server, &client, "idle");
 
     let mut listed = client.recordings().expect("list");
     listed.sort_by_key(|recording| recording.session_id);
@@ -170,7 +205,7 @@ fn the_owner_controls_the_application_after_its_signature_check() {
     server
         .execute("set_charging", serde_json::json!({"on": true}))
         .unwrap();
-    std::thread::sleep(Duration::from_secs(1));
+    pass(&server, 1);
     assert!(client.refresh().expect("refresh").charging);
     client.disconnect();
     let status = client
@@ -185,13 +220,9 @@ fn the_owner_controls_the_application_after_its_signature_check() {
     );
 }
 
-fn until_phase(client: &PlaudClient, phase: &str) -> DeviceStatus {
-    let end = Instant::now() + Duration::from_secs(10);
-    while Instant::now() < end {
+fn until_phase(server: &Server, client: &PlaudClient, phase: &str) -> DeviceStatus {
+    within(server, 10, phase, || {
         let status = client.poll(1000).expect("poll");
-        if let Some(status) = status.filter(|status| status.phase == phase) {
-            return status;
-        }
-    }
-    panic!("The recorder is not {phase}");
+        status.filter(|status| status.phase == phase)
+    })
 }

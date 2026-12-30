@@ -4,7 +4,10 @@ mod bridge;
 mod local;
 mod remote;
 
-use std::time::Duration;
+use std::{
+    sync::LazyLock,
+    time::{Duration, Instant},
+};
 
 use reqwest::{header::HeaderValue, Url};
 use serde_json::{json, Value};
@@ -104,6 +107,17 @@ impl TestLink {
             Link::Local(link) => link.receive(timeout),
             Link::Remote(link) => link.receive(timeout),
         }
+    }
+
+    /// Milliseconds on the clock that `receive` waits with. The application of a recorder
+    /// that runs in an emulator supplies its own time, which passes slower on a busy host.
+    pub fn elapsed_ms(&self) -> u64 {
+        static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+        let time = match &self.0 {
+            Link::Local(_) => None,
+            Link::Remote(link) => link.time(),
+        };
+        time.unwrap_or_else(|| START.elapsed()).as_millis() as u64
     }
 
     pub fn disconnect(&self) {

@@ -33,7 +33,7 @@ The [loader](../crates/plaud-firmware/src/renode/note_pro.rs) reads 21 address a
 4. The host resets the processor. Flash and storage keep their contents. The application now reads its serial number and advertises it.
 5. The host waits until the opening animation ends, because the application ignores its button until then. It counts this in the time of the board.
 
-A boot takes about 15 seconds on the development host. The clock then runs at about real time. On a busy host both take many times longer. The application then answers later than the SDK allows, and commands such as the start of a recording fail with a timeout. Close other heavy work before you connect an app.
+A boot takes about 15 seconds on the development host. The clock then runs at about real time. On a busy host both take many times longer. The [server](emulator.md#websocket-transport) therefore sends the time of the board to a connected phone, and the SDK measures its limits in that time. An owner's session on the iOS simulator passed while the board ran at a fifth of real time and answered the start of a recording after six real seconds. The limit of the SDK is four seconds. If the clock of the board stands still for 30 real seconds, the test link reports a lost connection.
 
 ### Which answers come from the application
 

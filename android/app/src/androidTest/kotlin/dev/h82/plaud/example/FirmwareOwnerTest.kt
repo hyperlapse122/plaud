@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -84,15 +85,44 @@ private class BoardEnvironment(
     }
 }
 
+/** Counts in the time of the board, which passes slower than real time on a busy host. */
+private class BoardClock(private val bridge: Bridge) {
+    private var time = 0L
+    private var changed = System.nanoTime()
+
+    fun now(): Long {
+        val read = JSONObject(bridge.status()).optLong("timeMs", time)
+        if (read != time) {
+            time = read
+            changed = System.nanoTime()
+        }
+        check(System.nanoTime() - changed < 30_000_000_000) { "The clock of the board stopped." }
+        return time
+    }
+
+    fun pass(milliseconds: Long) {
+        val end = now() + milliseconds
+        while (now() < end) Thread.sleep(100)
+    }
+}
+
 /** An owner's session with the unmodified application of a recorder, which runs in Renode on the host. */
 @RunWith(AndroidJUnit4::class)
 class FirmwareOwnerTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private lateinit var session: PlaudSession
+    private lateinit var clock: BoardClock
     private val state get() = session.state.value
 
     private fun until(step: String, condition: () -> Boolean) = try {
-        compose.waitUntil(90_000, condition)
+        val deadline = clock.now() + 90_000
+        var checks = 0
+        // The clock ends the wait. It comes with the whole log of the board, so read it only sometimes.
+        compose.waitUntil(3_600_000) {
+            condition().also { done ->
+                if (!done && ++checks % 20 == 0) check(clock.now() < deadline) { "The step took too long." }
+            }
+        }
     } catch (error: Throwable) {
         val issue = state.issue?.let(compose.activity::getString)
         val transfer = state.transferIssue?.let(compose.activity::getString)
@@ -116,6 +146,7 @@ class FirmwareOwnerTest {
         val token = checkNotNull(arguments.getString("gattToken"))
         val directory = Files.createTempDirectory(compose.activity.cacheDir.toPath(), "firmware").toFile()
         val bridge = Bridge(url, token)
+        clock = BoardClock(bridge)
         val environment = BoardEnvironment(directory, bridge, url, token)
         fun board(method: String, params: String = "{}") = assertEquals("null", bridge.command(method, params))
         compose.runOnUiThread {
@@ -148,7 +179,7 @@ class FirmwareOwnerTest {
             tap(R.string.monitor)
             until("Listen") { state.listening }
             // The application sends a batch of live audio each second.
-            Thread.sleep(4_000)
+            clock.pass(4_000)
             assertTrue(state.listening)
             assertNull(state.issue)
             tap(R.string.stop_listening)
@@ -164,7 +195,7 @@ class FirmwareOwnerTest {
             until("Record with the button") { state.status?.phase == "recording" }
             val second = checkNotNull(state.status).sessionId
             // The application deletes a recording of less than about a second.
-            Thread.sleep(3_000)
+            clock.pass(3_000)
             board("press_record")
             until("Download the second recording") {
                 state.idle && state.verified == setOf(first, second) && !state.downloading

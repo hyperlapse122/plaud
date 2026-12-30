@@ -1,7 +1,8 @@
 use std::{
-    sync::{mpsc as sync, Mutex},
+    collections::VecDeque,
+    sync::{mpsc as sync, Arc, Condvar, Mutex},
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -32,6 +33,8 @@ const WRITE: &str = "00002bb1-0000-1000-8000-00805f9b34fb";
 const CLOSE_TIMEOUT: Duration = Duration::from_millis(500);
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 const MAX_NOTIFICATION_QUEUE: usize = 1024;
+/// The real time after which a device whose clock stands still counts as lost.
+const STOPPED_CLOCK: Duration = Duration::from_secs(30);
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -40,9 +43,81 @@ struct Write {
     reply: sync::SyncSender<bool>,
 }
 
+/// The clock of an emulated device, in its own time.
+struct Clock {
+    time: Duration,
+    changed: Instant,
+}
+
+impl Clock {
+    fn read(message: &Value) -> Option<Self> {
+        message["timeMs"].as_u64().map(|time| Self {
+            time: Duration::from_millis(time),
+            changed: Instant::now(),
+        })
+    }
+}
+
+#[derive(Default)]
+struct Received {
+    packets: VecDeque<Vec<u8>>,
+    /// Absent for a device that lives in real time.
+    clock: Option<Clock>,
+    closed: bool,
+}
+
+#[derive(Default)]
+struct Inbox {
+    received: Mutex<Received>,
+    changed: Condvar,
+}
+
+impl Inbox {
+    fn update<T>(&self, operation: impl FnOnce(&mut Received) -> T) -> T {
+        let result = operation(&mut self.received.lock().unwrap());
+        self.changed.notify_all();
+        result
+    }
+
+    /// Returns None after `timeout` on the clock of the device, and no bytes after the link closed.
+    fn take(&self, timeout: Duration) -> Option<Vec<u8>> {
+        let start = Instant::now();
+        let mut received = self.received.lock().unwrap();
+        let end = received.clock.as_ref().map(|clock| clock.time + timeout);
+        loop {
+            if let Some(packet) = received.packets.pop_front() {
+                return Some(packet);
+            }
+            if received.closed {
+                return Some(Vec::new());
+            }
+            let wait = match (&received.clock, end) {
+                (Some(clock), Some(end)) => {
+                    if clock.time >= end {
+                        return None;
+                    }
+                    let wait = STOPPED_CLOCK.saturating_sub(clock.changed.elapsed());
+                    if wait.is_zero() {
+                        return Some(Vec::new());
+                    }
+                    wait
+                }
+                _ => {
+                    let wait = timeout.saturating_sub(start.elapsed());
+                    if wait.is_zero() {
+                        return None;
+                    }
+                    wait
+                }
+            };
+            received = self.changed.wait_timeout(received, wait).unwrap().0;
+        }
+    }
+}
+
 pub(crate) struct RemoteLink {
     writes: mpsc::Sender<Write>,
-    notices: Mutex<sync::Receiver<Vec<u8>>>,
+    inbox: Arc<Inbox>,
     stop: watch::Sender<bool>,
     worker: Mutex<Option<JoinHandle<()>>>,
     write_limit: usize,
@@ -61,13 +136,15 @@ impl RemoteLink {
             .map_err(|_| "could not create the emulator WebSocket runtime")?;
         let (ready, opened) = sync::sync_channel(1);
         let (outgoing, writes) = mpsc::channel(16);
-        let (packets, notices) = sync::sync_channel(MAX_NOTIFICATION_QUEUE);
+        let inbox = Arc::new(Inbox::default());
+        let target = Arc::clone(&inbox);
         let (stop, shutdown) = watch::channel(false);
         let worker = thread::Builder::new()
             .name("plaud-test-link".into())
             .spawn(move || {
-                runtime.block_on(async move {
-                    match timeout(REQUEST_TIMEOUT, Connection::open(request, packets)).await {
+                runtime.block_on(async {
+                    let open = Connection::open(request, Arc::clone(&target));
+                    match timeout(REQUEST_TIMEOUT, open).await {
                         Ok(Ok((connection, mtu))) => {
                             if ready.send(Ok(mtu)).is_ok() {
                                 connection.serve(writes, shutdown).await;
@@ -81,6 +158,7 @@ impl RemoteLink {
                         }
                     }
                 });
+                target.update(|received| received.closed = true);
             })
             .map_err(|_| "could not start the emulator WebSocket worker")?;
         let mtu = match opened.recv() {
@@ -95,7 +173,7 @@ impl RemoteLink {
         };
         Ok(Self {
             writes: outgoing,
-            notices: Mutex::new(notices),
+            inbox,
             stop,
             worker: Mutex::new(Some(worker)),
             write_limit: mtu - ATT_HEADER_BYTES,
@@ -114,11 +192,13 @@ impl RemoteLink {
         if *self.stop.borrow() {
             return Some(Vec::new());
         }
-        match self.notices.lock().unwrap().recv_timeout(timeout) {
-            Ok(data) => Some(data),
-            Err(sync::RecvTimeoutError::Timeout) => None,
-            Err(sync::RecvTimeoutError::Disconnected) => Some(Vec::new()),
-        }
+        self.inbox.take(timeout)
+    }
+
+    /// The time of a device that has its own clock.
+    pub(crate) fn time(&self) -> Option<Duration> {
+        let received = self.inbox.received.lock().unwrap();
+        received.clock.as_ref().map(|clock| clock.time)
     }
 
     pub(crate) fn disconnect(&self) {
@@ -185,14 +265,14 @@ struct Connection {
     socket: Socket,
     id: String,
     request_id: u64,
-    packets: Option<sync::SyncSender<Vec<u8>>>,
+    inbox: Option<Arc<Inbox>>,
 }
 
 impl Connection {
     async fn dial(
         request: Request<()>,
         observer: Option<&dyn ScanObserver>,
-        packets: Option<sync::SyncSender<Vec<u8>>>,
+        inbox: Option<Arc<Inbox>>,
     ) -> Result<Self, String> {
         let config = WebSocketConfig::default()
             .max_message_size(Some(MAX_MESSAGE_BYTES))
@@ -221,19 +301,17 @@ impl Connection {
             socket,
             id: String::new(),
             request_id: 0,
-            packets,
+            inbox,
         })
     }
 
-    async fn open(
-        request: Request<()>,
-        packets: sync::SyncSender<Vec<u8>>,
-    ) -> Result<(Self, usize), String> {
-        let mut connection = Self::dial(request, None, Some(packets)).await?;
+    async fn open(request: Request<()>, inbox: Arc<Inbox>) -> Result<(Self, usize), String> {
+        let mut connection = Self::dial(request, None, Some(Arc::clone(&inbox))).await?;
         let response = connection
             .request(json!({ "type": "connect", "deviceId": DEVICE }))
             .await?
             .ok_or("the emulator refused the GATT connection")?;
+        inbox.update(|received| received.clock = Clock::read(&response));
         connection.id = response["connectionId"]
             .as_str()
             .filter(|id| !id.is_empty())
@@ -321,11 +399,24 @@ impl Connection {
                         .and_then(|data| STANDARD.decode(data).ok())
                         .filter(|data| !data.is_empty())
                         .ok_or("the emulator returned an invalid GATT notification")?;
-                    self.packets
+                    let inbox = self
+                        .inbox
                         .as_ref()
-                        .ok_or("unexpected notification during scan")?
-                        .try_send(packet)
-                        .map_err(|_| "the emulator notification queue is full")?;
+                        .ok_or("unexpected notification during scan")?;
+                    inbox.update(|received| {
+                        if received.packets.len() == MAX_NOTIFICATION_QUEUE {
+                            return Err("the emulator notification queue is full");
+                        }
+                        received.packets.push_back(packet);
+                        Ok(())
+                    })?;
+                }
+                Some("clock") if message["connectionId"] == self.id => {
+                    let clock = Clock::read(&message)
+                        .ok_or("the emulator returned an invalid clock message")?;
+                    if let Some(inbox) = &self.inbox {
+                        inbox.update(|received| received.clock = Some(clock));
+                    }
                 }
                 Some("disconnected") if message["connectionId"] == self.id => {
                     return Err("the emulator GATT connection closed".into());
@@ -380,5 +471,29 @@ impl Connection {
             let _ = self.socket.close(None).await;
         })
         .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stopped_clock_ends_the_link() {
+        let inbox = Inbox::default();
+        let clock = |changed| Clock {
+            time: Duration::from_secs(7),
+            changed,
+        };
+        let now = Instant::now();
+        let long_ago = now.checked_sub(STOPPED_CLOCK).unwrap();
+        inbox.update(|received| {
+            received.clock = Some(clock(long_ago));
+            received.packets.push_back(vec![1]);
+        });
+        assert_eq!(inbox.take(Duration::from_secs(4)), Some(vec![1]));
+        assert_eq!(inbox.take(Duration::from_secs(4)), Some(Vec::new()));
+        inbox.update(|received| received.clock = Some(clock(now)));
+        assert_eq!(inbox.take(Duration::ZERO), None);
     }
 }

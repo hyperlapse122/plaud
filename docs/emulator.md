@@ -108,6 +108,9 @@ Each request carries a nonnegative integer `requestId`. A reply carries the same
 | `advertisement` | `deviceId` and `manufacturerData` starting with the company ID. |
 | `notification` | `connectionId`, `service`, `characteristic`, and `data`. |
 | `disconnected` | `connectionId` and `reason`. |
+| `clock` | `connectionId` and `timeMs`, the time of the board. |
+
+`plaud firmware` also adds `timeMs` to the response to `connect` and to `/api/status`. The board runs slower than real time on a busy host, so measure your limits with this clock. The model lives in real time and sends no `clock` messages.
 
 The model advertises every second while it is available. A connection starts with an MTU of 23. Writes can carry at most MTU minus three bytes. Oversized notifications are truncated to that same limit. Notifications require a subscription. A closed socket or a ping unanswered for 15 seconds drops the link. See the [protocol reference](protocol.md) for the service and characteristic UUIDs.
 

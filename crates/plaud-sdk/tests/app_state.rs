@@ -43,6 +43,10 @@ impl Gatt for Adapter {
         self.link.receive(timeout_ms)
     }
 
+    fn elapsed_ms(&self) -> u64 {
+        self.link.elapsed_ms()
+    }
+
     fn disconnect(&self) {
         self.link.disconnect();
     }

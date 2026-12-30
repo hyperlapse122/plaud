@@ -11,6 +11,9 @@ use plaud_firmware::{Options, Recorder};
 use plaud_protocol::key_exchange::{build_key_packets, SIGNATURE};
 use plaud_testing::opus_file;
 
+/// The real time after which a board whose clock stands still counts as stopped.
+const STOPPED_CLOCK: Duration = Duration::from_secs(30);
+
 fn boot(options: Options) -> Recorder {
     let path = std::env::var_os("PLAUD_NOTE_PRO_FIRMWARE")
         .expect("Set PLAUD_NOTE_PRO_FIRMWARE to an external V67585 OTA. See docs/firmware.md");
@@ -18,10 +21,18 @@ fn boot(options: Options) -> Recorder {
 }
 
 fn until(recorder: &mut Recorder, what: &str, mut check: impl FnMut(&mut Recorder) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(60);
+    // The limit passes on the clock of the board, which is slower than real time on a busy host.
+    let deadline = recorder.time() + Duration::from_secs(60);
+    let mut last = (recorder.time(), Instant::now());
     while !check(recorder) {
         assert!(recorder.running(), "Renode stopped before: {what}");
-        assert!(Instant::now() < deadline, "{what}: {:#?}", recorder.log());
+        let time = recorder.time();
+        assert!(time < deadline, "{what}: {:#?}", recorder.log());
+        if time != last.0 {
+            last = (time, Instant::now());
+        }
+        let still = last.1.elapsed();
+        assert!(still < STOPPED_CLOCK, "the board stopped before: {what}");
         thread::park_timeout(Duration::from_millis(20));
     }
 }
@@ -122,6 +133,13 @@ fn contains(data: &[u8], wanted: &[u8]) -> bool {
 fn a_long_press_records_the_sound_to_a_file() {
     let dir = tempfile::tempdir().unwrap();
     let card = dir.path().join("card");
+    let seconds = || {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    };
+    let booted = seconds();
     let mut recorder = boot(Options {
         card: Some(card.clone()),
         ..Options::default()
@@ -163,8 +181,9 @@ fn a_long_press_records_the_sound_to_a_file() {
     let log = recorder.log().join("\n");
     let (_, start) = log.split_once("record start success, session_id=").unwrap();
     let start: u64 = start.split(',').next().unwrap().parse().unwrap();
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    assert!(now.as_secs().abs_diff(start) < 120, "started at {start}");
+    // The board gets the time of the host at its start and may fall behind afterwards.
+    let expected = booted.saturating_sub(5)..seconds() + 5;
+    assert!(expected.contains(&start), "started at {start}");
 
     let data = stored(&card);
     assert!(contains(&data, b"OpusHead"));
