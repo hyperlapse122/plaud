@@ -33,7 +33,7 @@ The [loader](../crates/plaud-firmware/src/renode/note_pro.rs) reads 21 address a
 4. The host resets the processor. Flash and storage keep their contents. The application now reads its serial number and advertises it.
 5. The host waits until the opening animation ends, because the application ignores its button until then. It counts this in the time of the board.
 
-A boot takes about 15 seconds on the development host. The clock then runs at about real time. On a busy host both take many times longer, and the board only falls behind.
+A boot takes about 15 seconds on the development host. The clock then runs at about real time. On a busy host both take many times longer. The application then answers later than the SDK allows, and commands such as the start of a recording fail with a timeout. Close other heavy work before you connect an app.
 
 ### Which answers come from the application
 
@@ -47,7 +47,7 @@ The host never composes a reply for the application. It passes GATT writes in an
 
 ### Limits
 
-- **Account check.** Only the Plaud account service can sign a serial number. The test account of the SDK has no signature, so the application ends that connection. The example apps therefore show a lost connection in their simulation mode. [Connect as the owner](firmware.md#connect-as-the-owner) to go further. We do not replace the key or skip the check.
+- **Account check.** Only the Plaud account service can sign a serial number. The test account of the SDK has no signature, so the application ends that connection. The simulation mode of the example apps uses that account, so it shows a lost connection. [Connect as the owner](firmware.md#connect-as-the-owner) to go further. We do not replace the key or skip the check.
 - **Sound.** The audio processors do not run. There is no microphone path, noise reduction or level measurement. The waveform moves at a constant level. The application drops the first packets of a recording.
 - **Radio.** Wi-Fi, Find My, audio over Bluetooth and radio timing are absent. Our ROM and the host allow one phone at a time. The application did not make that rule. The host acknowledges a connection, an MTU and a write as soon as it has sent them to the board. If the board refuses a connection, the phone sees it end.
 - **Power.** The application reads the battery every 30 seconds, so a new level appears late. Sleep states do not save time.

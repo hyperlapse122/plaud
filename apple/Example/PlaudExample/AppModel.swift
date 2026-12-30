@@ -4,13 +4,20 @@ import Plaud
 import PlaudTesting
 import UIKit
 
+protocol RecorderLink: Gatt {
+    var isClosed: Bool { get }
+}
+
+extension BluetoothGatt: RecorderLink {}
+
 @MainActor
 protocol RecorderRadio {
+    associatedtype Link: RecorderLink
     func search(restoring: NearbyNotePro?, found: @escaping (NearbyNotePro) -> Void,
                 stateChanged: @escaping (BluetoothProblem?) -> Void)
     func stopSearch()
     func setBackground(_ background: Bool)
-    func connect(to device: NearbyNotePro) async throws -> BluetoothGatt
+    func connect(to device: NearbyNotePro) async throws -> Link
 }
 
 extension BluetoothRadio: RecorderRadio {}
@@ -74,7 +81,7 @@ final class AppModel {
     @ObservationIgnored private var connectionTask: Task<Void, Never>?
     @ObservationIgnored private var polling: Task<Void, Never>?
     @ObservationIgnored private var scanTimeout: Task<Void, Never>?
-    @ObservationIgnored private var socket: BluetoothGatt?
+    @ObservationIgnored private var socket: (any RecorderLink)?
     @ObservationIgnored private var localLink: TestLink?
     @ObservationIgnored private var epoch = UUID()
     @ObservationIgnored private var wantsConnection = false

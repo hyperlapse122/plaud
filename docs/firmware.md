@@ -102,6 +102,13 @@ PLAUD_RESPONSE_KEY_FILE=… PLAUD_SERIAL_FILE=… \
   cargo test --locked -p plaud-sdk --test firmware the_owner -- --ignored
 ```
 
+The example apps run a similar session. Set the same four variables, start an Android emulator or an iOS simulator, and prepare the [mobile build](verification.md#mobile-tests-and-observed-screens). The runner starts the board, and each app signs in with your account and connects as it does to a physical recorder. Only its radio is replaced. The runner removes the four values from its output. An `.xcresult` bundle can still contain them, so delete it.
+
+```sh
+python3 tools/test-mobile.py android "$ANDROID_SERIAL" --firmware "$file"
+python3 tools/test-mobile.py ios "$SIMULATOR_UDID" --firmware "$file"
+```
+
 The [September 16 owner report](https://github.com/Shawn-TKD/plaud-direct-pc-research/blob/main/firmware-research/NOTE-PRO-VS-NOTEPIN-S.md) lists 7,632,016 bytes and SHA-256 `493afef5c7efe30fefd26c686e4537493ec652001eb8174e8082cf3aceb23a2e` for its Note Pro V1.7.0 update. This hash is a third-party observation. Only an exact match on both fields adds the label to the CLI rejection. The test checks the metadata pair and single-field mismatches without possessing the package. The report does not grant permission to run the package. No entry was added to the executable profile list.
 
 ## Hardware and runtime evidence
@@ -147,6 +154,6 @@ cargo test --locked -p plaud-sdk --test firmware the_application_closes -- --ign
 | Restart keeps the serial number and the storage | Passed |
 | Two recordings one after the other | Passed. A separate run made 45 recordings in one session without a stop. |
 | Session of an owner: status, live listening, recording, pause, button, list, download, playable copy, deletion, name, charger and reconnect | Passed through the Rust SDK with the [owner's account](#connect-as-the-owner). |
-| Session of an owner in the example apps | Not run. The simulation mode of the apps uses the test account. |
+| Session of an owner in the example apps: sign-in, choice of the recorder, recording, live listening, pause, button, automatic download, deletion, name, charger, lost connection, reconnect and sign-out | Passed on the Android emulator and the iOS simulator. |
 
 Keep manufacturer bytes, real credentials, device identifiers and personal recordings out of source control and test artifacts.
