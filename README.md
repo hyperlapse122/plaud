@@ -47,7 +47,7 @@ maven {
 Add `implementation("dev.h82.plaud:plaud:0.4.0")` to the app dependencies.
 The JVM host test library runs on Apple silicon Macs only.
 
-For iOS 17 and macOS 13 or later, add this SwiftPM dependency and select
+For iOS 17, iPadOS 17, and native macOS 13 or later, add this SwiftPM dependency and select
 `Plaud` or `PlaudTesting`. SwiftPM downloads the XCFrameworks. The macOS
 slice supports Apple silicon. Build `PlaudHost` locally from `apple/HostTesting`.
 
@@ -76,7 +76,7 @@ Omit `--debug` for optimized native libraries. On a Mac with all targets, run `p
 | Production SDK | [Android AAR](android/README.md) `dev.h82.plaud:plaud:0.4.0` | [SwiftPM](apple/README.md) product `Plaud` |
 | Run a device model or control a remote one | `dev.h82.plaud:plaud-testing:0.4.0` | `PlaudTesting` |
 | Host emulator | [JVM](android/host-testing) `dev.h82.plaud:plaud-host-testing:0.4.0` | [macOS package](apple/HostTesting) `PlaudHost` |
-| Example | [Jetpack Compose](android/app) | [SwiftUI](apple/Example) |
+| Example | [Jetpack Compose](android/app) | [SwiftUI](apple/Example) for iOS 17+, iPadOS 17+, and macOS 14+ |
 
 Point Maven at the generated `android/build/maven` repository. For SwiftPM, use the `apple` directory inside the extracted `target/dist/PlaudSwiftPackages.zip`. The independent [Android](android/consumer), [JVM](android/host-consumer) and [Swift](apple/Consumer) projects show the dependency declarations. See [SDK and test examples](docs/architecture.md#use-the-native-sdk).
 
@@ -86,7 +86,7 @@ Use only accounts and devices you have permission to manage. The first connectio
 
 - [Accounts and registration](docs/account.md), [BLE protocol](docs/protocol.md), [recording files](docs/recordings.md)
 - [Architecture and references](docs/architecture.md), [migration inventory](docs/migration/coverage.md), [decisions](docs/migration/decisions.tsv)
-- [Android routes and checks](android/VERIFICATION.md), [iOS routes](apple/MAPPING.md), [iOS checks](apple/VERIFICATION.md)
+- [Android routes and checks](android/VERIFICATION.md), [Apple routes](apple/MAPPING.md), [Apple checks](apple/VERIFICATION.md)
 - [Verification](docs/verification.md), [physical BLE follow-up](https://github.com/hyperlapse122/plaud/issues/16), [contributing](CONTRIBUTING.md)
 
 The former JavaScript SDKs, browser support and Expo app are retired. Code uses [Apache-2.0](LICENSE) and documentation uses [CC BY 4.0](LICENSE-DOCS). See [NOTICE](NOTICE) and [third-party software](THIRD_PARTY_NOTICES.md).
