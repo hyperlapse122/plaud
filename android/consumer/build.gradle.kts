@@ -20,7 +20,7 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
-val plaudVersion = providers.gradleProperty("plaudVersion").orElse("0.3.0").get()
+val plaudVersion = providers.gradleProperty("plaudVersion").orElse("0.4.0").get()
 dependencies {
     implementation("dev.h82.plaud:plaud:$plaudVersion")
     debugImplementation("dev.h82.plaud:plaud-testing:$plaudVersion")
