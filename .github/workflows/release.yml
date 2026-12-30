@@ -171,44 +171,9 @@ jobs:
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
           bash tools/publish-tag.sh "$version"
-  android-consumers:
+  consumers:
     needs: publish
-    runs-on: macos-latest
     permissions:
       contents: read
       packages: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: android-actions/setup-android@v4
-      - run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-          mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
-      - name: Build registry consumers
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          repository=https://maven.pkg.github.com/hyperlapse122/plaud
-          android/gradlew -p android/host-consumer test -PplaudRepository="$repository"
-          android/gradlew -p android/consumer assembleDebug assembleDebugAndroidTest -PplaudRepository="$repository"
-  rust-consumer:
-    needs: publish
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: bash tools/check-tag.sh rust
-  swift-consumer:
-    needs: publish
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: bash tools/check-tag.sh swift
+    uses: ./.github/workflows/consumers.yml
