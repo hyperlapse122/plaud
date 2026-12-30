@@ -1,5 +1,7 @@
 # Account
 
+This page describes the internal `plaud-account` crate and the account service. In an app, call `signIn` and `exportSecrets` on `PlaudClient`, or `sign_in` and `export_secrets` in Rust.
+
 Use the `plaud-account` crate with accounts and devices you own or have permission to manage. The crate uses an unofficial Plaud API. Run its synchronous methods off the UI thread.
 
 ## Sign in and reconnect

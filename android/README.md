@@ -1,10 +1,12 @@
 # Plaud for Android
 
+To add the SDK to your own app, follow the [Kotlin quickstart](../docs/quickstart/kotlin.md). This page covers the Compose example app, the packages built from source, and Bluetooth integration.
+
 The Compose example connects to a Plaud Note Pro over Bluetooth LE. It uses the same Rust SDK as Android Maven consumers. It can also connect to a local simulated recorder or a separately running test bridge.
 
-## Build
+## Build the example from source
 
-Use JDK 17 or newer, Android SDK Platform 36, and Android Build Tools 36.0.0. Set `ANDROID_HOME` to your Android SDK and install an Android NDK for the Rust bindings build. From the repository root, run:
+Install the [Android build tools](../docs/build.md#install-the-build-tools). From the repository root, run:
 
 ```sh
 python3 tools/bindings.py android
@@ -18,7 +20,7 @@ To try the app without an account, choose **Try with a simulated device**. To co
 
 To connect to a test bridge, choose **Connect to a test bridge** on the welcome screen. Use the bridge's WebSocket URL ending in `/gatt` and its token. For the Android emulator, use the host alias `10.0.2.2` in place of `127.0.0.1`. Keep the emulator bridge independent of a real recorder or account.
 
-## Use the published artifacts
+## Build the packages from source
 
 The SDK AAR, test AAR, and host JAR use group `dev.h82.plaud`. The example app includes the separate test AAR to offer the simulated device. If your app only connects to physical recorders, depend on `plaud` alone.
 
@@ -30,16 +32,18 @@ The SDK AAR, test AAR, and host JAR use group `dev.h82.plaud`. The example app i
 
 The release host JAR includes a native library for macOS arm64. Locally built host JARs include the native library for the machine that built them.
 
-To install from GitHub Packages, set `GITHUB_ACTOR` to your GitHub username and `GITHUB_TOKEN` to a classic personal access token with `read:packages`. GitHub requires a token even for public packages. Set the release version and run either standalone consumer from the repository root:
+Run `android/gradlew -p android :sdk:publish :testing:publish :host-testing:publish` to write the local Maven repository to `android/build/maven`. Both standalone consumers use this repository by default and accept `-PplaudRepository=/absolute/path` for a different local Maven repository.
+
+To test a published release with the same consumers, set `GITHUB_ACTOR` to your GitHub username and `GITHUB_TOKEN` to a [classic token](../docs/quickstart/kotlin.md#store-a-github-token), then run:
 
 ```sh
 repository=https://maven.pkg.github.com/hyperlapse122/plaud
-android/gradlew -p android/consumer assembleDebug assembleDebugAndroidTest -PplaudRepository="$repository" -PplaudVersion="$version"
-android/gradlew -p android/host-consumer test -PplaudRepository="$repository" -PplaudVersion="$version"
+android/gradlew -p android/consumer assembleDebug assembleDebugAndroidTest -PplaudRepository="$repository"
+android/gradlew -p android/host-consumer test -PplaudRepository="$repository"
 ```
 
-Run `android/gradlew -p android :sdk:publish :testing:publish :host-testing:publish` to write the local Maven repository to `android/build/maven`. Both standalone consumers use this repository by default and accept `-PplaudRepository=/absolute/path` for a different local Maven repository.
+## Connect over Bluetooth
 
-For Bluetooth integration, check `AndroidBle.availability()`, request `requiredPermissions` at a user action, and collect `scan()` while discovering devices. Cancel collection when scanning ends. `open(nearby)` returns a GATT link after Android discovers the service, negotiates the MTU, and subscribes to notifications. Call `PlaudClient.connect(link, nearby.manufacturerData, allowRegistration)` off the main thread. Obtain explicit consent before passing `true` for an unregistered recorder. Use a fresh GATT link after a disconnect. Call the synchronous client methods on a worker thread, and call `cancel()` and `progress()` concurrently with a download.
+Check `AndroidBle.availability()`, request `requiredPermissions` at a user action, and collect `scan()` while discovering devices. Cancel collection when scanning ends. `open(nearby)` returns a GATT link after Android discovers the service, negotiates the MTU, and subscribes to notifications. Call `PlaudClient.connect(link, nearby.manufacturerData, allowRegistration)` off the main thread. Obtain explicit consent before passing `true` for an unregistered recorder. Use a fresh GATT link after a disconnect. Call the synchronous client methods on a worker thread, and call `cancel()` and `progress()` concurrently with a download.
 
 See [Verification](VERIFICATION.md) for the route and behavior mapping, the test commands, and the hardware checks.

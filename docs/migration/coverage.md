@@ -1,5 +1,7 @@
 # Migration coverage
 
+This is a historical record of the move from the JavaScript SDKs to the native SDK. You do not need it to use the current SDK.
+
 The baseline is Git commit `9d4f2b61d84ff9d38af77fcf827096d342616b98`. [files.tsv](files.tsv) accounts for all 215 paths from its recursive Git tree, including configuration, documentation, licenses, source, tests, and verification tools. [tests.tsv](tests.tsv) accounts for 255 executed test cases. Each parameterized invocation has its own row. When a runner printed the same title for several invocations, the row adds the distinguishing input in brackets.
 
 ## Read the ledgers
