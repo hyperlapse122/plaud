@@ -1,5 +1,8 @@
 # Plaud
 
+> [!IMPORTANT]
+> All code from this repository has moved to [hyperlapse122/recorders](https://github.com/hyperlapse122/recorders). Please open new issues and pull requests there.
+
 Plaud is an unofficial SDK for the Plaud Note Pro recorder, for Kotlin, Swift, and Rust. It connects over Bluetooth LE, controls recordings, streams live audio, and downloads and verifies local copies. Plaud does not endorse or support this project.
 
 ## Install the SDK
